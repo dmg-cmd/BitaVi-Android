@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * 🛰️ TopBarLocalizador v3.2.3-RC1-patch15.7
+ * 🛰️ TopBarLocalizador v3.2.23-RC1
  * Cabecera translúcida optimizada. Deja espacio libre para el menú flotante izquierdo
  * e implementa escala de grises de alto contraste diurno.
  */
@@ -72,7 +72,7 @@ fun TopBarLocalizador(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Bitácora Táctica de Rutas",
+                            text = "Bitácora Táctica de Viaje",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
@@ -95,7 +95,7 @@ fun TopBarLocalizador(
                     }
 
                     Text(
-                        text = "Infraestructura Suite — v3.2.17-RC1",
+                        text = "Infraestructura Suite — v3.2.23-RC1",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.65f),
                         modifier = Modifier.padding(top = 1.dp)

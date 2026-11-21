@@ -45,6 +45,7 @@ import com.aistudio.localizador.location.manager.DepartureWatcherManager
 import com.aistudio.localizador.location.manager.ActivityModeManager
 import com.aistudio.localizador.location.manager.AutoTrackingManager
 import com.aistudio.localizador.location.manager.ShortStopMarkManager
+import com.aistudio.localizador.location.manager.TopStatusOverlayManager
 import com.aistudio.localizador.location.manager.ProximityBleManager
 import com.google.android.gms.location.*
 import dagger.hilt.android.AndroidEntryPoint
@@ -171,6 +172,20 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             lastUserActivityTimeMillis = System.currentTimeMillis()
         }
 
+        // Estado de visibilidad de la app para el indicador superior flotante
+        @Volatile
+        private var isAppInForeground: Boolean = false
+
+        @Volatile
+        private var activeInstance: LocationService? = null
+
+        fun setAppInForeground(inForeground: Boolean) {
+            isAppInForeground = inForeground
+            activeInstance?.refreshTopOverlay()
+        }
+
+        fun isServiceActive(): Boolean = activeInstance != null
+
         // Estado global expuesto en tiempo real para Compose
         private val _isTracking = MutableStateFlow(false)
         val isTracking = _isTracking.asStateFlow()
@@ -194,8 +209,12 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         val kineticProfile = _kineticProfile.asStateFlow()
     }
 
+    private lateinit var topStatusOverlayManager: TopStatusOverlayManager
+
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
+        topStatusOverlayManager = TopStatusOverlayManager(applicationContext)
         // 🛡️ Obtención simétrica de clave de descifrado para SQLCipher en segundo plano
         val dbPassphrase = try {
             val masterKey = MasterKey.Builder(this, AppConstants.Preferences.MASTER_KEY_ALIAS)
@@ -254,7 +273,17 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null) return START_NOT_STICKY
+        if (intent == null) {
+            val isAutoModeActive = sharedPrefs.getBoolean("auto_mode", false)
+            if (isAutoModeActive) {
+                Log.i(TAG, "Reinicio START_STICKY con intent nulo: restaurando vigilancia automática.")
+                ensureForeground()
+                startPassiveTracking()
+                return START_STICKY
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val action = intent.action
         Log.d(TAG, "onStartCommand acción recibida: $action")
 
@@ -318,14 +347,22 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
         // En modo pasivo, liberar el WakeLock para permitir Doze (0% bateria parada)
         gpsDelegate.setTrackingActive(false)
+        if (isAutoModeActive) {
+            activityRecognitionManager?.startTrackingTransitions()
+        }
 
-        val statusText = if (isAutoModeActive) "Vigilando salidas... Modo Automático activo." else "Servicio activo en modo pasivo."
-        val notification = notificationDelegate.buildNotification(getString(R.string.notification_service_title), statusText)
+        val statusText = if (isAutoModeActive) "Activo · Vigilando salidas (Modo Automático)" else "Activo en segundo plano"
+        val notification = notificationDelegate.buildNotification(
+            title = getString(R.string.notification_service_title),
+            content = statusText,
+            isTracking = false
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        refreshTopOverlay()
 
         // Anclar geocerca de salida si tenemos coordenada de reposo
         _latestLocation.value?.let { loc ->
@@ -358,8 +395,13 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         lastMovementTimeMillis = System.currentTimeMillis()
         isWaitingForMovement = false
 
-        // Iniciar en primer plano mostrando la notificación obligatoria
-        val notification = notificationDelegate.buildNotification(routeName, "Calculando ubicación...")
+        // Iniciar en primer plano mostrando la notificación obligatoria con cronómetro en vivo
+        val notification = notificationDelegate.buildNotification(
+            title = routeName,
+            content = "Calculando ubicación...",
+            isTracking = true,
+            startTimeMillis = routeStartTimeMillis
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -369,6 +411,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        refreshTopOverlay()
 
         serviceScope.launch {
             // Si la ruta ya existía, recuperamos su distancia histórica para continuar acumulando
@@ -602,7 +645,12 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             val km = sessionManager.getTotalDistance() / 1000.0
             val formattedDistance = String.format(Locale.US, "%.2f km", km)
             val formattedTime = formatElapsedTime(_elapsedTimeSeconds.value)
-            notificationDelegate.notifyTracking(route.name, "Distancia: $formattedDistance | Tiempo: $formattedTime")
+            notificationDelegate.notifyTracking(
+                title = route.name,
+                content = "Distancia: $formattedDistance | Tiempo: $formattedTime",
+                isTracking = true,
+                startTimeMillis = routeStartTimeMillis
+            )
         }
     }
     private fun startTimer() {
@@ -613,6 +661,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 val now = System.currentTimeMillis()
                 val elapsed = (now - startTimeMillis) / 1000L
                 _elapsedTimeSeconds.value = elapsed
+                refreshTopOverlay()
 
                 // COMPROBACIÓN 1: Inactividad (15 minutos) - SOLO SI EL USUARIO QUIERE AUTO-MODE
                 val isAutoModeActive = sharedPrefs.getBoolean("auto_mode", false)
@@ -833,7 +882,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     Log.i(TAG, "Modo automático inactivo al detener ruta: apagando servicio en limpio (0% batería).")
                     shutdownService()
                 } else {
-                    // Modo automático activo: vigilar salidas
+                    // Modo automático activo: vigilar salidas y volver al punto verde
+                    refreshTopOverlay()
                     startPassiveTracking()
                 }
             }
@@ -889,6 +939,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             }
             withContext(Dispatchers.Main) {
                 _isTracking.value = false
+                topStatusOverlayManager.hideAndRelease()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -915,7 +966,23 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         return null
     }
 
+    private fun refreshTopOverlay() {
+        if (!::topStatusOverlayManager.isInitialized) return
+        topStatusOverlayManager.updateState(
+            serviceAlive = true,
+            appInForeground = isAppInForeground,
+            isTracking = _isTracking.value,
+            elapsedSeconds = _elapsedTimeSeconds.value
+        )
+    }
+
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        if (::topStatusOverlayManager.isInitialized) {
+            topStatusOverlayManager.hideAndRelease()
+        }
         activityModeManager.reset()
         timerJob?.cancel()
         watchdogJob?.cancel()

@@ -56,3 +56,14 @@
 
 - [x] **CR-15 Compartir Experiencias**: ShareExperienceUseCase + shareExperience() + botón Share cian en barra 5.2
 - [x] **CR-16 Barra Inferior Unificada**: CAPA 3 eliminada, barra 5.2 con layout de dos Row + BackHandler
+
+## Prioridad 4: Resiliencia, Arquitectura y Limpieza (2026-11-15 — Post-prueba v3.2.18 / v3.2.22)
+- [x] **Ajuste fino del indicador superior (`TopStatusOverlayManager`)**: completado en `v3.2.21-RC1` (`15dp` en espera / `11dp` en píldora, centrado verticalmente respecto al cutout de cámara y ubicado a su izquierda en Pixel 9 Pro XL).
+- [x] **Exención de optimización de batería (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`)**: implementado en `v3.2.22-RC1` junto con `ACCESS_LOCATION_EXTRA_COMMANDS` y `android:largeHeap="true"` (tras análisis comparativo con Geo Tracker).
+- [ ] **Watchdog `WorkManager` en segundo plano**: verificación periódica cuando `auto_mode` está activo para re-asegurar la vigilancia si el sistema detiene el servicio.
+- [ ] **Alerta de caída inesperada del servicio**: notificación con botón de reactivación rápida si el servicio en Modo Automático se detuvo por el sistema sin orden del usuario.
+- [ ] **Notificaciones promocionadas / *Live Updates* (`POST_PROMOTED_NOTIFICATIONS`)**: evaluar su implementación opcional para rutas en curso cuando se suba `compileSdk`/`targetSdk` a `36+` (Android 16+), manteniendo `TopStatusOverlayManager` como respaldo para modo espera y versiones anteriores.
+- [ ] **Proceso dedicado de grabación (`android:process=":recorder"`)**: evaluar aislar `LocationService` del proceso de UI (estrategia observada en Geo Tracker) si en pruebas prolongadas persisten cortes por memoria (LMK).
+- [ ] **Limpieza en `app/build.gradle.kts`**: retirar `firebase-bom` si no hay módulos de Firebase activos y revisar dependencias heredadas sin uso.
+- [ ] **Refactorización progresiva**: inyectar `AppDatabase` / `EncryptedSharedPreferences` vía Hilt en `LocationService` (eliminando inicialización manual) y modularizar `LocationService.kt` / `RouteViewModel.kt`.
+

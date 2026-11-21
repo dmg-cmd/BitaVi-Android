@@ -34,12 +34,22 @@ class LocationNotificationDelegate @Inject constructor(
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     /** Construye la notificacion de servicio (crea el canal si hace falta). */
-    fun buildNotification(title: String, content: String): Notification =
-        serviceNotificationManager.buildNotification(title, content)
+    fun buildNotification(
+        title: String,
+        content: String,
+        isTracking: Boolean = false,
+        startTimeMillis: Long = 0L
+    ): Notification =
+        serviceNotificationManager.buildNotification(title, content, isTracking, startTimeMillis)
 
     /** Publica/actualiza la notificacion del servicio en primer plano. */
-    fun notifyTracking(title: String, content: String) {
-        notificationManager().notify(NOTIFICATION_ID, buildNotification(title, content))
+    fun notifyTracking(
+        title: String,
+        content: String,
+        isTracking: Boolean = true,
+        startTimeMillis: Long = 0L
+    ) {
+        notificationManager().notify(NOTIFICATION_ID, buildNotification(title, content, isTracking, startTimeMillis))
     }
 
     /** Alerta de proximidad a un favorito ("Cerca de tu Estrella"). */

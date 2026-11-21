@@ -31,7 +31,12 @@ class ServiceNotificationManager(private val context: Context) {
         }
     }
 
-    fun buildNotification(title: String, content: String): Notification {
+    fun buildNotification(
+        title: String,
+        content: String,
+        isTracking: Boolean = false,
+        startTimeMillis: Long = 0L
+    ): Notification {
         createNotificationChannel()
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -42,29 +47,42 @@ class ServiceNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(context, LocationService::class.java).apply {
-            action = LocationService.ACTION_STOP
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            context, 1, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(if (isTracking) R.drawable.ic_status_tracking else R.drawable.ic_status_active_dot)
+            .setColor(0xFF22C55E.toInt())
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+
+        if (isTracking) {
+            val stopIntent = Intent(context, LocationService::class.java).apply {
+                action = LocationService.ACTION_STOP
+            }
+            val stopPendingIntent = PendingIntent.getService(
+                context, 1, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "Detener y Guardar",
                 stopPendingIntent
             )
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
+            if (startTimeMillis > 0L) {
+                builder.setWhen(startTimeMillis)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true)
+            }
+        } else {
+            builder.setShowWhen(false)
+                .setUsesChronometer(false)
+        }
+
+        return builder.build()
     }
 }

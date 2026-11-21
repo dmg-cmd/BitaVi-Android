@@ -3,13 +3,14 @@ package com.aistudio.localizador.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.aistudio.localizador.location.LocationService
 
 class LocationServiceManager(private val context: Context) {
 
     fun startPassiveService() {
         val intent = Intent(context, LocationService::class.java).apply { action = LocationService.ACTION_START_PASSIVE }
-        context.startService(intent)
+        ContextCompat.startForegroundService(context, intent)
     }
 
     fun startTracking(routeId: Int, name: String, intervalMillis: Long, distanceMeters: Float) {

@@ -1,14 +1,21 @@
 package com.aistudio.localizador.ui.container
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
+import androidx.preference.PreferenceManager
 
 /**
  * Coordinador de Contratos y Permisos de Actividad.
@@ -65,6 +72,66 @@ class ActivityContractsCoordinator(
                 activityRecognitionPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
         }
+
+        // 3. Permiso opcional para el indicador superior en segundo plano (punto verde / tiempo)
+        val overlayDialogShown = checkAndRequestTopStatusOverlayOnce()
+
+        // 4. Exención de optimización de batería para evitar cortes de GPS en segundo plano
+        if (!overlayDialogShown) {
+            checkAndRequestBatteryExemptionOnce()
+        }
+    }
+
+    private fun checkAndRequestTopStatusOverlayOnce(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)) return false
+        val prefs = PreferenceManager.getDefaultSharedPreferences(activity)
+        if (prefs.getBoolean("overlay_permission_prompted", false)) return false
+
+        prefs.edit { putBoolean("overlay_permission_prompted", true) }
+        AlertDialog.Builder(activity)
+            .setTitle("Indicador superior de actividad")
+            .setMessage("Para ver un pequeño punto verde arriba cuando BitaVi está activo en segundo plano (y el tiempo del trayecto en curso), habilita 'Mostrar sobre otras aplicaciones'.")
+            .setPositiveButton("Habilitar") { _, _ ->
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${activity.packageName}")
+                )
+                try {
+                    activity.startActivity(intent)
+                } catch (_: Exception) { }
+            }
+            .setNegativeButton("Ahora no", null)
+            .show()
+        return true
+    }
+
+    private fun checkAndRequestBatteryExemptionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val powerManager = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        if (powerManager.isIgnoringBatteryOptimizations(activity.packageName)) return
+
+        val prefs = PreferenceManager.getDefaultSharedPreferences(activity)
+        if (prefs.getBoolean("battery_optimization_prompted", false)) return
+
+        prefs.edit { putBoolean("battery_optimization_prompted", true) }
+        AlertDialog.Builder(activity)
+            .setTitle("Evitar cortes en segundo plano")
+            .setMessage("Para que Android no detenga el registro GPS ni el modo automático durante tus recorridos, permite que BitaVi opere sin restricciones de batería.")
+            .setPositiveButton("Permitir") { _, _ ->
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${activity.packageName}")
+                    )
+                    activity.startActivity(intent)
+                } catch (_: Exception) {
+                    try {
+                        activity.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    } catch (_: Exception) { }
+                }
+            }
+            .setNegativeButton("Ahora no", null)
+            .show()
     }
 
     /**

@@ -1,9 +1,13 @@
 package com.aistudio.localizador
 
+import android.Manifest
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -20,6 +24,7 @@ import androidx.lifecycle.withStateAtLeast
 import androidx.preference.PreferenceManager
 import com.aistudio.localizador.data.db.AppDatabase
 import com.aistudio.localizador.domain.usecase.BiometricAuthUseCase
+import com.aistudio.localizador.location.LocationService
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.container.ActivityContractsCoordinator
 import com.aistudio.localizador.ui.container.BiometricAuthHandler
@@ -152,12 +157,32 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        LocationService.setAppInForeground(true)
+        ensureAutoModePassiveService()
         biometricSessionManager.onAppForegrounded()
         triggerBiometricCheck()
     }
 
+    private fun ensureAutoModePassiveService() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        if (!prefs.getBoolean("auto_mode", false)) return
+        val hasFineLocation = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFineLocation && !LocationService.isServiceActive()) {
+            val intent = Intent(this, LocationService::class.java).apply {
+                action = LocationService.ACTION_START_PASSIVE
+            }
+            try {
+                ContextCompat.startForegroundService(this, intent)
+            } catch (_: Exception) { }
+        }
+    }
+
     override fun onStop() {
         super.onStop()
+        LocationService.setAppInForeground(false)
         biometricSessionManager.onAppBackgrounded()
     }
 
