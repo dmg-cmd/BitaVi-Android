@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
+import com.aistudio.localizador.domain.worker.WifiGeocodeScheduler
 import com.aistudio.localizador.location.LocationService
 
 /**
@@ -26,6 +27,8 @@ class BootAutoTrackingReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
             return
         }
+
+        runCatching { WifiGeocodeScheduler(context.applicationContext).scheduleOnWifi() }
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val isAutoMode = prefs.getBoolean("auto_mode", false)

@@ -21,6 +21,7 @@ import com.aistudio.localizador.domain.usecase.AnalyzeRouteAiUseCase
 import com.aistudio.localizador.domain.usecase.ApiKeyExpiredException
 import com.aistudio.localizador.domain.usecase.CalculateRouteMetricsUseCase
 import com.aistudio.localizador.domain.usecase.WifiGeocodeFavoritesUseCase
+import com.aistudio.localizador.domain.worker.WifiGeocodeScheduler
 import com.aistudio.localizador.domain.usecase.ExtractPhotoLocationUseCase
 import com.aistudio.localizador.util.AppConstants
 import com.aistudio.localizador.domain.usecase.RouteExportUseCase
@@ -112,7 +113,8 @@ class RouteViewModel @Inject constructor(
     private val shareExperienceUseCase: ShareExperienceUseCase,
     private val calculateRouteMetricsUseCase: CalculateRouteMetricsUseCase,
     val mapTileSourceManager: MapTileSourceManager,
-    private val wifiGeocodeFavoritesUseCase: WifiGeocodeFavoritesUseCase
+    private val wifiGeocodeFavoritesUseCase: WifiGeocodeFavoritesUseCase,
+    private val wifiGeocodeScheduler: WifiGeocodeScheduler
 ) : ViewModel() {
 
     // ─── Capas de Mapa (osmdroid) ──────────────────────────────────
@@ -238,6 +240,12 @@ class RouteViewModel @Inject constructor(
     private val _isNearMeEnabled = MutableStateFlow(false)
     val isNearMeEnabled: StateFlow<Boolean> = _isNearMeEnabled.asStateFlow()
 
+    private val _isWatchMonitorEnabled = MutableStateFlow(true)
+    val isWatchMonitorEnabled: StateFlow<Boolean> = _isWatchMonitorEnabled.asStateFlow()
+
+    private val _watchMonitorIntervalMinutes = MutableStateFlow(5)
+    val watchMonitorIntervalMinutes: StateFlow<Int> = _watchMonitorIntervalMinutes.asStateFlow()
+
     private val _savedLocationColorUpdateFlow = MutableSharedFlow<Pair<Int, String>>(extraBufferCapacity = 64)
     private val _selectedDetailRouteId = MutableStateFlow<Int?>(null)
 
@@ -247,6 +255,8 @@ class RouteViewModel @Inject constructor(
     init {
         isAutoMode = prefsManager.isAutoMode()
         _isNearMeEnabled.value = prefsManager.isNearMeEnabled()
+        _isWatchMonitorEnabled.value = prefsManager.isWatchMonitorEnabled()
+        _watchMonitorIntervalMinutes.value = prefsManager.getWatchMonitorIntervalMinutes()
         isBiometricEnabled = prefsManager.isBiometricEnabled()
         defaultLatitude = prefsManager.getDefaultLatitude()
         defaultLongitude = prefsManager.getDefaultLongitude()
@@ -264,6 +274,8 @@ class RouteViewModel @Inject constructor(
             cleanDuplicateFavorites()
             if (wifiGeocodeFavoritesUseCase.isWifiConnected()) {
                 wifiGeocodeFavoritesUseCase.execute()
+            } else {
+                wifiGeocodeScheduler.scheduleOnWifi()
             }
         }
 
@@ -300,6 +312,19 @@ class RouteViewModel @Inject constructor(
         val newState = !_isNearMeEnabled.value
         _isNearMeEnabled.value = newState
         prefsManager.setNearMeEnabled(newState)
+        locationServiceManager.updateSettings()
+    }
+
+    fun toggleWatchMonitor() {
+        val newState = !_isWatchMonitorEnabled.value
+        _isWatchMonitorEnabled.value = newState
+        prefsManager.setWatchMonitorEnabled(newState)
+        locationServiceManager.updateSettings()
+    }
+
+    fun updateWatchMonitorInterval(minutes: Int) {
+        _watchMonitorIntervalMinutes.value = minutes
+        prefsManager.setWatchMonitorIntervalMinutes(minutes)
         locationServiceManager.updateSettings()
     }
 
@@ -587,6 +612,9 @@ class RouteViewModel @Inject constructor(
             val country = details.second.ifBlank { "Desconocido" }
             val city = details.third.ifBlank { "Desconocida" }
             repository.addSavedLocation(name, address, latitude, longitude, comment = finalComment, author, photoPath, phoneNumber, email, isContact, country, city, color, timestamp = finalTimestamp)
+            if (country == "Desconocido" || city == "Desconocida" || address.isBlank() || address.startsWith("GPS:", ignoreCase = true)) {
+                wifiGeocodeScheduler.scheduleOnWifi()
+            }
         }
     }
     fun updateSavedLocation(location: SavedLocation) { viewModelScope.launch(Dispatchers.IO) { repository.updateSavedLocation(location) } }
@@ -898,6 +926,9 @@ class RouteViewModel @Inject constructor(
                 activeRouteId = activeRouteId,
                 customName = customName
             ).onSuccess {
+                if (!wifiGeocodeFavoritesUseCase.isWifiConnected()) {
+                    wifiGeocodeScheduler.scheduleOnWifi()
+                }
                 _uiEvent.send(UiEvent.ShowSnackbar("Punto de interes guardado en la ruta"))
             }.onFailure { error ->
                 _uiEvent.send(UiEvent.ShowSnackbar("No se pudo guardar: ${error.message}"))

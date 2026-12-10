@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BrandWatermark(
     modifier: Modifier = Modifier,
-    version: String = "v3.2.23-RC1"
+    version: String = "v3.3.5-RC1"
 ) {
     Text(
         text = "BitaVi — $version",

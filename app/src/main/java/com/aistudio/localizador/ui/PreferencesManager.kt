@@ -20,6 +20,14 @@ class PreferencesManager(context: Context) {
     fun isNearMeEnabled(): Boolean = prefs.getBoolean("near_me_enabled", false)
     fun setNearMeEnabled(enabled: Boolean) { prefs.edit { putBoolean("near_me_enabled", enabled) } }
 
+    fun isWatchMonitorEnabled(): Boolean = prefs.getBoolean("watch_monitor_enabled", true)
+    fun setWatchMonitorEnabled(enabled: Boolean) { prefs.edit { putBoolean("watch_monitor_enabled", enabled) } }
+
+    fun getWatchMonitorIntervalMinutes(): Int = prefs.getInt("watch_monitor_interval_min", 5)
+    fun setWatchMonitorIntervalMinutes(minutes: Int) {
+        prefs.edit { putInt("watch_monitor_interval_min", minutes.coerceIn(1, 60)) }
+    }
+
     fun isBleEnabled(): Boolean = prefs.getBoolean("ble_enabled", false)
     fun setBleEnabled(enabled: Boolean) { prefs.edit { putBoolean("ble_enabled", enabled) } }
     fun getMyPhoneNumber(): String = prefs.getString("my_phone", "") ?: ""

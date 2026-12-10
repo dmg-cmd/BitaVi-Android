@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -305,6 +306,53 @@ fun MainScaffoldContainer(
                     icon = { Icon(Icons.Default.NotificationsActive, null) },
                     onClick = { viewModel.toggleNearMe() }
                 )
+
+                val isWatchMonitorEnabled by viewModel.isWatchMonitorEnabled.collectAsState()
+                val watchMonitorInterval by viewModel.watchMonitorIntervalMinutes.collectAsState()
+                NavigationDrawerItem(
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Resumen para Reloj")
+                            Switch(
+                                checked = isWatchMonitorEnabled,
+                                onCheckedChange = { viewModel.toggleWatchMonitor() }
+                            )
+                        }
+                    },
+                    selected = false,
+                    icon = { Icon(Icons.Default.Watch, null) },
+                    onClick = { viewModel.toggleWatchMonitor() }
+                )
+
+                if (isWatchMonitorEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 52.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(1, 3, 5, 10, 15).forEach { minutes ->
+                            val isSelected = watchMonitorInterval == minutes
+                            Surface(
+                                onClick = { viewModel.updateWatchMonitorInterval(minutes) },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            ) {
+                                Text(
+                                    text = "${minutes}m",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
 
                 NavigationDrawerItem(
                     label = {

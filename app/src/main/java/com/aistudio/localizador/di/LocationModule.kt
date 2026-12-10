@@ -1,6 +1,7 @@
 package com.aistudio.localizador.di
 
 import com.aistudio.localizador.data.repository.RouteRepository
+import com.aistudio.localizador.domain.worker.WifiGeocodeScheduler
 import com.aistudio.localizador.location.manager.ActivityModeManager
 import com.aistudio.localizador.location.manager.AutoTrackingManager
 import com.aistudio.localizador.location.manager.CinematicFilterManager
@@ -53,9 +54,12 @@ object LocationModule {
     @Provides
     fun provideShortStopMarkManager(
         repository: RouteRepository,
-        geocoderUseCase: GeocoderUseCase
+        geocoderUseCase: GeocoderUseCase,
+        wifiGeocodeScheduler: WifiGeocodeScheduler
     ): ShortStopMarkManager {
-        return ShortStopMarkManager(repository, geocoderUseCase)
+        return ShortStopMarkManager(repository, geocoderUseCase) {
+            wifiGeocodeScheduler.scheduleOnWifi()
+        }
     }
 
     @Provides

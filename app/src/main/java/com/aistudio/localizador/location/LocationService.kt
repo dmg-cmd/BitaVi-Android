@@ -97,7 +97,14 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
     private var lastPersistedLocation: Location? = null
 
     private var timerJob: Job? = null
+    private var watchHeartbeatJob: Job? = null
     private var startTimeMillis: Long = 0L
+    private var lastWatchSummaryTimeMillis: Long = 0L
+
+    private fun getWatchSummaryIntervalMillis(): Long {
+        val minutes = sharedPrefs.getInt("watch_monitor_interval_min", 5).coerceIn(1, 60)
+        return minutes * 60_000L
+    }
     private var lastMovementTimeMillis: Long = System.currentTimeMillis()
     private var lastGpsUpdateTimeMillis: Long = System.currentTimeMillis()
     private var lastGpsTickTime: Long = 0L
@@ -316,6 +323,12 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 ACTION_UPDATE_SETTINGS -> {
                     val isAutoModeActive = sharedPrefs.getBoolean("auto_mode", false)
                     handleUpdateAutoMode(isAutoModeActive)
+                    if (!sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                        watchHeartbeatJob?.cancel()
+                        notificationDelegate.cancelWatchStatusNotification()
+                    } else if (watchHeartbeatJob?.isActive != true) {
+                        startWatchHeartbeatLoop()
+                    }
                 }
                 ACTION_UPDATE_AUTO_MODE -> {
                     val isEnabled = intent.getBooleanExtra(EXTRA_AUTO_MODE_ENABLED, sharedPrefs.getBoolean("auto_mode", false))
@@ -373,6 +386,10 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
         // Solicitar actualizaciones pasivas equilibradas (15s, 10m) para no agotar la batería
         gpsDelegate.requestLocationUpdates(15000L, 10f)
+        if (lastWatchSummaryTimeMillis == 0L) {
+            lastWatchSummaryTimeMillis = System.currentTimeMillis()
+        }
+        startWatchHeartbeatLoop()
     }
 
     private fun startTracking(routeName: String, routeId: Int, interval: Long, distance: Float) {
@@ -433,8 +450,16 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             }
 
             gpsDelegate.requestLocationUpdates(interval, distance)
+            lastWatchSummaryTimeMillis = System.currentTimeMillis()
+            if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                notificationDelegate.sendWatchStatusNotification(
+                    title = "BitaVi • Seguimiento activo",
+                    content = "Ruta: $routeName"
+                )
+            }
             startTimer()
             startGpsWatchdog()
+            startWatchHeartbeatLoop()
         }
     }
 
@@ -451,6 +476,9 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 isSignalLost = false
                 _currentActivityMode.value = preAlertActivityMode
                 Log.d(TAG, "Señal GPS recuperada. Restaurando modo: $preAlertActivityMode")
+                if (_isTracking.value) {
+                    sendWatchSummary(customTitle = "BitaVi • Señal GPS recuperada")
+                }
             }
         }
         lastUserActivityTimeMillis = System.currentTimeMillis()
@@ -639,6 +667,70 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
     override fun onBleContactDetected(contactName: String, distanceMeters: Double) {
         Log.d("BitaVi_Core", "Contacto BLE detectado: $contactName a ${distanceMeters.toInt()}m")
     }
+    private fun startWatchHeartbeatLoop() {
+        watchHeartbeatJob?.cancel()
+        if (!sharedPrefs.getBoolean("watch_monitor_enabled", true)) return
+        watchHeartbeatJob = serviceScope.launch {
+            while (isActive) {
+                delay(10.seconds)
+                if (!sharedPrefs.getBoolean("watch_monitor_enabled", true)) continue
+                val now = System.currentTimeMillis()
+                if ((now - lastWatchSummaryTimeMillis) >= getWatchSummaryIntervalMillis()) {
+                    sendWatchSummary()
+                }
+            }
+        }
+    }
+
+    private fun sendWatchSummary(customTitle: String? = null, isAlert: Boolean = false) {
+        if (!sharedPrefs.getBoolean("watch_monitor_enabled", true)) return
+        val now = System.currentTimeMillis()
+        lastWatchSummaryTimeMillis = now
+
+        if (!_isTracking.value) {
+            val isAutoMode = sharedPrefs.getBoolean("auto_mode", false)
+            val title = customTitle ?: if (isAutoMode) "BitaVi • Vigilando salidas" else "BitaVi • Servicio activo"
+            val hasRecentFix = lastGpsUpdateTimeMillis > 0L && (now - lastGpsUpdateTimeMillis) < 90_000L
+            val acc = _latestLocation.value?.accuracy?.toInt()
+            val signalText = when {
+                hasRecentFix && acc != null -> "En espera • GPS ±${acc}m"
+                hasRecentFix -> "En espera • GPS OK"
+                else -> "En espera • Sin fix reciente"
+            }
+            notificationDelegate.sendWatchStatusNotification(
+                title = title,
+                content = signalText,
+                isAlert = isAlert
+            )
+            return
+        }
+
+        val km = sessionManager.getTotalDistance() / 1000.0
+        val formattedDistance = String.format(Locale.US, "%.2f km", km)
+        val formattedTime = formatElapsedTime(_elapsedTimeSeconds.value)
+        val mode = _currentActivityMode.value
+        val signalText = if (mode == ActivityMode.SIN_SENAL) {
+            "Sin señal"
+        } else {
+            val acc = _latestLocation.value?.accuracy?.toInt()
+            if (acc != null) "GPS ±${acc}m" else "GPS OK"
+        }
+        val title = customTitle ?: "BitaVi • ${formatWatchActivityLabel(mode)}"
+        notificationDelegate.sendWatchStatusNotification(
+            title = title,
+            content = "$formattedDistance • $formattedTime • $signalText",
+            isAlert = isAlert
+        )
+    }
+
+    private fun formatWatchActivityLabel(mode: ActivityMode): String = when (mode) {
+        ActivityMode.WALKING -> "Caminando"
+        ActivityMode.BIKING -> "En bicicleta"
+        ActivityMode.DRIVING -> "En vehículo"
+        ActivityMode.SIN_SENAL -> "Sin señal GPS"
+        ActivityMode.STOPPED -> "Detenido"
+    }
+
     private fun updateServiceNotification(routeId: Int) {
         serviceScope.launch {
             val route = persistenceDelegate.getRouteById(routeId) ?: return@launch
@@ -706,6 +798,9 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                         preAlertActivityMode = _currentActivityMode.value
                         _currentActivityMode.value = ActivityMode.SIN_SENAL
                         Log.w(TAG, "Senhal GPS perdida por " + (timeSinceLastFix/1000) + "s. Modo conmutado a SIN_SENAL.")
+                        if (_isTracking.value) {
+                            sendWatchSummary(customTitle = "BitaVi • Sin señal GPS", isAlert = true)
+                        }
                     }
                 }
             }
@@ -738,6 +833,14 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             // Guardar la actual
             if (sessionManager.getActiveRouteId() != null) {
                 persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                    val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
+                    val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
+                    notificationDelegate.sendWatchStatusNotification(
+                        title = "BitaVi • Ruta guardada",
+                        content = "$finalKm • $finalTime"
+                    )
+                }
             }
             // Iniciar una nueva inmediatamente
             startAutoNewRoute()
@@ -835,6 +938,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         gpsDelegate.setTrackingActive(false)
         timerJob?.cancel()
         watchdogJob?.cancel()
+        watchHeartbeatJob?.cancel()
         isSignalLost = false
         _isTracking.value = false
         shortStopMarkManager.resetEvaluation()
@@ -850,6 +954,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         gpsDelegate.removeLocationUpdates()
         timerJob?.cancel()
         watchdogJob?.cancel()
+        watchHeartbeatJob?.cancel()
 
         // Liberar WakeLock (grabacion detenida)
         gpsDelegate.setTrackingActive(false)
@@ -857,6 +962,14 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         serviceScope.launch {
             if (sessionManager.getActiveRouteId() != null) {
                 persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                    val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
+                    val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
+                    notificationDelegate.sendWatchStatusNotification(
+                        title = "BitaVi • Ruta guardada",
+                        content = "$finalKm • $finalTime"
+                    )
+                }
             }
 
             // Reiniciar estados una vez confirmado el guardado
@@ -929,6 +1042,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         gpsDelegate.removeLocationUpdates()
         timerJob?.cancel()
         watchdogJob?.cancel()
+        watchHeartbeatJob?.cancel()
         activityRecognitionManager?.stopTrackingTransitions()
         departureWatcherManager.stopWatching()
         gpsDelegate.setTrackingActive(false)
@@ -936,6 +1050,14 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         serviceScope.launch {
             if (sessionManager.getActiveRouteId() != null) {
                 persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                    val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
+                    val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
+                    notificationDelegate.sendWatchStatusNotification(
+                        title = "BitaVi • Ruta guardada",
+                        content = "$finalKm • $finalTime"
+                    )
+                }
             }
             withContext(Dispatchers.Main) {
                 _isTracking.value = false
@@ -986,6 +1108,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         activityModeManager.reset()
         timerJob?.cancel()
         watchdogJob?.cancel()
+        watchHeartbeatJob?.cancel()
         serviceScope.cancel()
 
         // Liberar el delegado GPS (updates + WakeLock + hilo dedicado)

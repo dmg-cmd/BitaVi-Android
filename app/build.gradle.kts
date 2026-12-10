@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.localizador.vqtspk"
     minSdk = 24
     targetSdk = 35
-    versionCode = 23
-    versionName = "3.2.23"
+    versionCode = 32
+    versionName = "3.3.5"
 
     testInstrumentationRunner = "com.aistudio.localizador.HiltTestRunner"
 
@@ -156,6 +156,7 @@ dependencies {
   ksp(libs.hilt.compiler)
   kspAndroidTest(libs.hilt.compiler)
   implementation(libs.androidx.hilt.navigation.compose)
+  implementation(libs.androidx.work.runtime.ktx)
   testImplementation(libs.mockk)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)

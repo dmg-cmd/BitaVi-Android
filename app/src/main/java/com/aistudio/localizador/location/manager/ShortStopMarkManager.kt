@@ -11,7 +11,8 @@ import java.util.Locale
 import javax.inject.Inject
 class ShortStopMarkManager @Inject constructor(
     private val repository: RouteRepository,
-    private val geocoderUseCase: GeocoderUseCase
+    private val geocoderUseCase: GeocoderUseCase,
+    private val onStopPersisted: () -> Unit = {}
 ) {
 
     private var timeStartedStopping: Long = 0L
@@ -78,6 +79,7 @@ class ShortStopMarkManager @Inject constructor(
                     durationMs = durationMs,
                     addressHint = addressHint
                 )
+                onStopPersisted()
             } catch (e: Exception) {
                 Log.e("BitaVi_ShortStop", "Fallo al persistir o acumular parada en favoritos: $e")
             }

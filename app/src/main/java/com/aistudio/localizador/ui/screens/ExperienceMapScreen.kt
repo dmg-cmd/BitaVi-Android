@@ -95,6 +95,7 @@ import coil.transform.CircleCropTransformation
 import com.aistudio.localizador.R
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.components.FullScreenPhotoDialog
+import com.aistudio.localizador.ui.components.SpeedLegendBar
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -526,15 +527,24 @@ fun ExperienceMapScreen(
         }
 
         // ====================================================================
-        // ÚNICA SUB-BARRA INFERIOR UNIFICADA 5.2 (CR-19)
+        // LEYENDA DE VELOCIDADES + SUB-BARRA INFERIOR UNIFICADA 5.2 (CR-19)
         // ====================================================================
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter),
-            color = Color(0xFF121212),
-            tonalElevation = 6.dp
+                .align(Alignment.BottomCenter)
         ) {
+            if (points.isNotEmpty()) {
+                SpeedLegendBar(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF121212),
+                tonalElevation = 6.dp
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -619,12 +629,13 @@ fun ExperienceMapScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Sección Derecha: Telemetría GPS Satelital
-                Text(
-                    text = gpsPrecisionState,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFB0BEC5)
-                )
+                    // Sección Derecha: Telemetría GPS Satelital
+                    Text(
+                        text = gpsPrecisionState,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFB0BEC5)
+                    )
+                }
             }
         }
     }

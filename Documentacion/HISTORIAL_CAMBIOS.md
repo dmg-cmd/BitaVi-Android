@@ -1,3 +1,14 @@
+## [2026-12-10 12:45] Geocodificación Automática de Puntos Desconocidos Exclusivamente por Wi-Fi (v3.3.5-RC1)
+
+### Logro
+Se implementa la revisión automática de todos los puntos guardados con dirección, ciudad o país desconocidos exclusivamente cuando el dispositivo se conecta a una red Wi-Fi, bloqueando de forma estricta el consumo de datos móviles durante la geocodificación y habilitando su ejecución en segundo plano mediante WorkManager incluso con la aplicación cerrada.
+
+### Detalles Técnicos
+- **`GeocoderUseCase.kt`:** Incorporación de `isWifiConnected()` (`TRANSPORT_WIFI`, `!TRANSPORT_CELLULAR` y `NET_CAPABILITY_INTERNET`) y bloqueo preventivo antes del `Geocoder` nativo y del fallback REST Nominatim en `fetchLocationDetails()` y `fetchAddress()`.
+- **`WifiGeocodeFavoritesUseCase.kt`:** Ampliación de filtros (`hasGenericName`, `hasUnresolvedAddress`, `hasUnresolvedCountry`, `hasUnresolvedCity`, `isPendingGeocode`) para cubrir paradas automáticas, puntos rápidos en ruta, ubicaciones manuales sin dirección/lugar y puntos parcialmente resueltos, conservando nombres personalizados y protegiendo la concurrencia con `Mutex`.
+- **`WifiGeocodeWorker.kt` y `WifiGeocodeScheduler.kt`:** Implementación de `CoroutineWorker` con Hilt EntryPoint y restricción `NetworkType.UNMETERED` / `NetworkCapabilities.TRANSPORT_WIFI`, programado desde `LocalizadorApplication`, `BootAutoTrackingReceiver`, `ShortStopMarkManager` y `RouteViewModel`.
+- **Sincronización de Versión:** Ascenso a `v3.3.5-RC1` (`versionCode = 32`, `versionName = "3.3.5"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt` y `BrandWatermark.kt`.
+
 ## [2026-10-29 11:19] Telemetría Avanzada en Ventana Superior y Botones al Extremo Superior Derecho (v3.2.17-RC1)
 
 ### Logro

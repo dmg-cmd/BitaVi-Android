@@ -1,4 +1,4 @@
-# BitaVi — Bitácora Táctica de Rutas & IA (v3.2.17)
+# BitaVi — Bitácora Táctica de Rutas & IA (v3.3.5)
 
 **BitaVi** es una suite profesional de seguimiento geográfico, telemetría táctica de campo y análisis de rutas mediante Inteligencia Artificial (Llama 3.3). Desarrollada con estándares de arquitectura limpia en Jetpack Compose para Android.
 
@@ -49,3 +49,9 @@ Para aprender a utilizar todas las funciones, atajos y modos tácticos, consulta
 1. Android Studio Ladybug o superior con JVM Toolchain 17.
 2. Android SDK 35 (mínimo SDK 24).
 3. Clave API de Groq configurada mediante variables de entorno o desde el menú de la aplicación.
+
+---
+
+## ☕ Apoya el proyecto
+**BitaVi** es software libre y gratuito. Si la app te resultó útil, puedes invitarme un café de forma voluntaria:
+* 👉 **[Invítame un café en Ko-fi](https://ko-fi.com/dmg1552)**

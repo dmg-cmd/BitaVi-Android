@@ -3,6 +3,8 @@ package com.aistudio.localizador.ui
 import android.content.Context
 import android.location.Address
 import android.location.Geocoder
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import com.aistudio.localizador.data.api.RetrofitClient
 import com.aistudio.localizador.util.AppConstants
@@ -34,11 +36,35 @@ class GeocoderUseCase(private val context: Context) {
         return AppConstants.Geofencing.isWithinBounds(lat, lon)
     }
 
+    /**
+     * Verifica estrictamente que la red activa sea Wi-Fi con Internet y sin transporte celular,
+     * evitando consumo de datos móviles durante la resolución de direcciones y lugares.
+     */
+    fun isWifiConnected(): Boolean {
+        return try {
+            val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val activeNetwork = connectivityManager.activeNetwork ?: return false
+            val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
+
+            val isWifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            val isCellular = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            isWifi && !isCellular && hasInternet
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun fetchLocationDetails(lat: Double, lon: Double): Triple<String, String, String> {
         if (!isValidCoordinate(lat, lon)) {
             return Triple("GPS: Sin señal", "Desconocido", "Desconocida")
         }
         val coordFallback = "GPS: ${String.format(Locale.US, "%.5f, %.5f", lat, lon)}"
+
+        if (!isWifiConnected()) {
+            return Triple(coordFallback, "Desconocido", "Desconocida")
+        }
 
         // Intento A: Geocoder NATIVO del Sistema Operativo
         val native = runCatching {
@@ -59,6 +85,10 @@ class GeocoderUseCase(private val context: Context) {
 
         if (native != null) return native
 
+        if (!isWifiConnected()) {
+            return Triple(coordFallback, "Desconocido", "Desconocida")
+        }
+
         // Intento B: FALLBACK REST NOMINATIM (OpenStreetMap) ante fallo o vacío del sistema
         val network = runCatching {
             val response = RetrofitClient.nominatimApi.reverseGeocode(lat, lon).execute()
@@ -76,6 +106,7 @@ class GeocoderUseCase(private val context: Context) {
 
     fun fetchAddress(lat: Double, lon: Double): String? {
         if (!isValidCoordinate(lat, lon)) return null
+        if (!isWifiConnected()) return null
 
         val native = runCatching {
             val geocoder = Geocoder(context, Locale.getDefault())
@@ -84,6 +115,8 @@ class GeocoderUseCase(private val context: Context) {
             if (!addresses.isNullOrEmpty()) formatAddress(addresses[0], "Desconocida") else null
         }.getOrNull()
         if (native != null) return native
+
+        if (!isWifiConnected()) return null
 
         return runCatching {
             val response = RetrofitClient.nominatimApi.reverseGeocode(lat, lon).execute()

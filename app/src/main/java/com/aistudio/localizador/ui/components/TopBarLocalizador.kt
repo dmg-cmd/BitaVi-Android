@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -49,6 +50,7 @@ fun TopBarLocalizador(
     distanciaPrimerPunto: String = "--",
     tiempoFuncionamiento: String = "--"
 ) {
+    val uriHandler = LocalUriHandler.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -95,11 +97,28 @@ fun TopBarLocalizador(
                     }
 
                     Text(
-                        text = "Infraestructura Suite — v3.2.23-RC1",
+                        text = "Infraestructura Suite — v3.3.5-RC1",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.65f),
                         modifier = Modifier.padding(top = 1.dp)
                     )
+
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF3A2500).copy(alpha = 0.88f))
+                            .border(1.dp, Color(0xFFFFD166).copy(alpha = 0.80f), RoundedCornerShape(8.dp))
+                            .clickable { uriHandler.openUri("https://ko-fi.com/dmg1552") }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "☕ ¿Te gustó la app? Invítame un café",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFFE082)
+                        )
+                    }
                 }
 
                 // 🔥 BOTONES EN EL EXTREMO DERECHO SUPERIOR
@@ -285,42 +304,10 @@ fun TopBarLocalizador(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Barra de referencia de colores del trazado según velocidad aproximada
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = (headerAlpha * 0.5f).coerceIn(0.15f, 0.40f)), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ReferenciaVelocidadItem(color = Color(0xFFD32F2F), etiqueta = "<2 km/h")
-                ReferenciaVelocidadItem(color = Color(0xFF2E7D32), etiqueta = "2-7 km/h")
-                ReferenciaVelocidadItem(color = Color(0xFF1565C0), etiqueta = "7-20 km/h")
-                ReferenciaVelocidadItem(color = Color(0xFF7B1FA2), etiqueta = ">20 km/h")
-            }
+            SpeedLegendBar(
+                containerColor = Color.Black.copy(alpha = (headerAlpha * 0.5f).coerceIn(0.15f, 0.40f))
+            )
         }
-    }
-}
-
-@Composable
-private fun ReferenciaVelocidadItem(
-    color: Color,
-    etiqueta: String
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(9.dp)
-                .background(color, RoundedCornerShape(50))
-                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(50))
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = etiqueta,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.92f)
-        )
     }
 }
 
