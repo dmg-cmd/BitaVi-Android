@@ -96,6 +96,10 @@ class GpsFilterPipelineTest {
         val p0 = BufferPoint(latBase, lonBase, 5f, 0.1f, 0.0, currentTimestamp)
         pipeline.processLocation(p0)
 
+        // Permanecer estacionario >= 15_000 ms para consolidar el anclaje
+        currentTimestamp += 15500L
+        pipeline.processLocation(BufferPoint(latBase, lonBase, 5f, 0.05f, 0.0, currentTimestamp))
+
         repeat(10) { i ->
             currentTimestamp += 1000L
             val driftLat = latBase + (0.00001 * i)
@@ -116,6 +120,31 @@ class GpsFilterPipelineTest {
 
             assertEquals("La latitud debe mantenerse anclada para anular la deriva", latBase, result!!.latitude, 0.00001)
             assertEquals("La longitud debe mantenerse anclada para anular la deriva", lonBase, result.longitude, 0.00001)
+        }
+    }
+
+    @Test
+    fun `caminata lenta con velocidad reportada en cero avanzando mas de 15 metros no queda anclada`() {
+        val latBase = -34.6037
+        val lonBase = -58.3816
+        var ts = 1_000L
+        val stepLat = 6.0 / 111195.0 // 6 metros por muestra (< 15s por ciclo y acumulando > 15m)
+
+        repeat(6) { idx ->
+            val targetLat = latBase + (stepLat * idx)
+            val res = pipeline.processLocation(
+                BufferPoint(
+                    latitude = targetLat,
+                    longitude = lonBase,
+                    accuracy = 15f,
+                    speed = 0.0f,
+                    altitude = 20.0,
+                    timestamp = ts
+                )
+            )
+            assertNotNull("Cada punto en caminata lenta debe procesarse", res)
+            assertEquals("No debe congelar la latitud al avanzar con speed=0f", targetLat, res!!.latitude, 0.000001)
+            ts += 4_000L
         }
     }
 

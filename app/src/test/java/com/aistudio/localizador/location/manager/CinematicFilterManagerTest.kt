@@ -232,4 +232,74 @@ class CinematicFilterManagerTest {
         assertTrue("El desbloqueo cinemático debe aceptar el segundo punto en ascenso", esValido)
         assertEquals("El perfil debe consolidarse en FLIGHT", KineticProfile.FLIGHT, filterManager.getCurrentProfile())
     }
+
+    @Test
+    fun `valvula de escape de 30 segundos reancla referencia si el filtro estaba bloqueado por salto`() {
+        val latBase = -34.6037
+        val lonBase = -58.3816
+        filterManager.seedReferencePoint(latBase, lonBase, timestamp = 1_000L)
+
+        // Salto inicial aberrante rechazado (~11 km en 2 s)
+        val latLejana = latBase + 0.1
+        assertFalse(
+            filterManager.evaluateAndProcess(latLejana, lonBase, accuracy = 10f, timestamp = 3_000L, speed = 8f)
+        )
+
+        // A los 33s (> 30_000ms desde el primer rechazo) entra una lectura coherente -> desbloquea
+        val aceptado = filterManager.evaluateAndProcess(
+            lat = latLejana + 0.0001,
+            lon = lonBase,
+            accuracy = 12f,
+            timestamp = 33_000L,
+            speed = 8f
+        )
+        assertTrue("Tras 30 s de bloqueos con lectura terrestre coherente debe re-anclar y aceptar", aceptado)
+    }
+
+    @Test
+    fun `mediana adaptativa acepta tramos estables de 30m rechaza pico de 45m y se adapta gradualmente`() {
+        var ts = 1_000L
+        // Serie estable con precisión ~6m
+        repeat(4) {
+            assertTrue(filterManager.isAccuracyPlausible(6f, ts, isFlight = false))
+            ts += 2_000L
+        }
+
+        // Pico súbito a 45m (supera max(6 * 2.5, 20) = 20m) -> rechazado
+        assertFalse(
+            "Un pico súbito a 45m tras serie de 6m debe rechazarse",
+            filterManager.isAccuracyPlausible(45f, ts, isFlight = false)
+        )
+        ts += 2_000L
+
+        // Nuevo filtro con lecturas estables de bolsillo ~30m -> se aceptan desde la transición adaptada
+        val pocketFilter = CinematicFilterManager()
+        var tsPocket = 1_000L
+        repeat(5) {
+            assertTrue(
+                "Lecturas estables de 30m en entorno urbano deben aceptarse",
+                pocketFilter.isAccuracyPlausible(30f, tsPocket, isFlight = false)
+            )
+            tsPocket += 2_000L
+        }
+
+        // Adaptación gradual hacia ~32m tras un bloque previo de ~10m
+        val adaptiveFilter = CinematicFilterManager()
+        var tsAdapt = 1_000L
+        repeat(3) {
+            assertTrue(adaptiveFilter.isAccuracyPlausible(10f, tsAdapt, isFlight = false))
+            tsAdapt += 2_000L
+        }
+        // Las muestras de transición elevan la mediana hasta permitir 32m sostenidos
+        adaptiveFilter.isAccuracyPlausible(24f, tsAdapt, isFlight = false)
+        tsAdapt += 2_000L
+        adaptiveFilter.isAccuracyPlausible(24f, tsAdapt, isFlight = false)
+        tsAdapt += 2_000L
+        adaptiveFilter.isAccuracyPlausible(24f, tsAdapt, isFlight = false)
+        tsAdapt += 2_000L
+        assertTrue(
+            "Una vez que la mediana móvil sube a 24m debe aceptar lecturas de 32m",
+            adaptiveFilter.isAccuracyPlausible(32f, tsAdapt, isFlight = false)
+        )
+    }
 }

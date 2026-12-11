@@ -138,7 +138,6 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         private const val NOTIFICATION_ID = 1205
 
         // Filtro de ruido GPS inteligente (valores centralizados en AppConstants)
-        private const val MAX_GPS_ACCURACY = AppConstants.Location.MAX_GPS_ACCURACY_METERS
         private const val TOLERANT_ACCURACY = AppConstants.Location.MAX_POCKET_ACCURACY_METERS
 
         // Acciones de ActivityTransitionReceiver
@@ -310,8 +309,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 ACTION_START -> {
                     val routeName = intent.getStringExtra(EXTRA_ROUTE_NAME) ?: "Ruta sin nombre"
                     val routeId = intent.getIntExtra(EXTRA_ROUTE_ID, -1)
-                    val interval = intent.getLongExtra(EXTRA_UPDATE_INTERVAL, 5000L)
-                    val distance = intent.getFloatExtra(EXTRA_UPDATE_DISTANCE, 2f)
+                    val interval = intent.getLongExtra(EXTRA_UPDATE_INTERVAL, AppConstants.Location.DEFAULT_TRACKING_INTERVAL_MS)
+                    val distance = intent.getFloatExtra(EXTRA_UPDATE_DISTANCE, AppConstants.Location.DEFAULT_TRACKING_DISTANCE_METERS)
                     startTracking(routeName, routeId, interval, distance)
                 }
                 ACTION_PAUSE -> {
@@ -436,17 +435,23 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             sessionManager.setInitialDistance(existingRoute?.distanceMeters ?: 0.0)
             _currentDistanceMeters.value = sessionManager.getTotalDistance()
 
+            filterPipeline.reset()
+
             // Consultar las coordenadas previas para tener continuidad si es una reanudación
             val previousPoints = persistenceDelegate.getPreviousPoints(routeId)
             if (previousPoints.isNotEmpty()) {
                 val lastPoint = previousPoints.last()
-                lastValidLocation = Location("gps").apply {
+                val restoredLocation = Location("gps").apply {
                     latitude = lastPoint.latitude
                     longitude = lastPoint.longitude
                     altitude = lastPoint.altitude
+                    time = lastPoint.timestamp
                 }
+                lastValidLocation = restoredLocation
+                lastPersistedLocation = Location(restoredLocation)
             } else {
                 lastValidLocation = null
+                lastPersistedLocation = null
             }
 
             gpsDelegate.requestLocationUpdates(interval, distance)
@@ -499,9 +504,14 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         }
 
         // Fase 2: Pipeline unificado de filtrado cinemático y anclaje estacionario (JVM-Safe)
-        val rawBp = TrackingSessionManager.BufferPoint(location.latitude, location.longitude, location.accuracy, location.speed, location.altitude, location.time)
+        val rawTimestamp = if (location.time > 0L) location.time else System.currentTimeMillis()
+        val rawBp = TrackingSessionManager.BufferPoint(location.latitude, location.longitude, location.accuracy, location.speed, location.altitude, rawTimestamp)
         val processedBp = filterPipeline.processLocation(rawBp) ?: return
-        val anchoredLocation = location.apply { latitude = processedBp.latitude; longitude = processedBp.longitude }
+        val anchoredLocation = Location(location).apply {
+            latitude = processedBp.latitude
+            longitude = processedBp.longitude
+            if (time <= 0L) time = rawTimestamp
+        }
 
         // Guarda de contingencia: forzar parada si 3 min de precision degradada (>25m).
         // Suprimida en perfil FLIGHT para no cortar rutas aéreas por atenuación de la fuselaje.
@@ -517,7 +527,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         // Calcular velocidad entre puntos usando lastValidLocation (más fiable que location.speed)
         lastComputedSpeedMps = if (lastValidLocation != null) {
             val dist = lastValidLocation!!.distanceTo(anchoredLocation)
-            val time = location.time - lastValidLocation!!.time
+            val time = anchoredLocation.time - lastValidLocation!!.time
             if (time > 0) dist / (time / 1000f) else if (location.hasSpeed()) location.speed else 0f
         } else if (location.hasSpeed() && location.speed > 0f) {
             location.speed
@@ -580,14 +590,17 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 if (routeId == -1) return@launch
 
                 val accuracy = anchoredLocation.accuracy
+                val pointTimestamp = anchoredLocation.time
 
-                // Capa A: Odómetro tolerante (hasta 50m bolsillo / 80m vuelo)
+                // Capa A: Odómetro tolerante con filtro estadístico de plausibilidad (<= 50m bolsillo / <= 80m vuelo)
                 val odometerAccuracyLimit = if (kineticProfile == KineticProfile.FLIGHT) {
                     AppConstants.Location.FLIGHT_MAX_ACCURACY_METERS
                 } else {
                     TOLERANT_ACCURACY
                 }
-                if (accuracy <= odometerAccuracyLimit) {
+                val isPlausibleAccuracy = filterPipeline.isAccuracyPlausible(accuracy, pointTimestamp)
+
+                if (accuracy <= odometerAccuracyLimit && isPlausibleAccuracy) {
                     val distanceStep = lastValidLocation?.distanceTo(anchoredLocation) ?: 0f
                     lastValidLocation = anchoredLocation
                     lastMovementTimeMillis = System.currentTimeMillis()
@@ -602,21 +615,18 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                         }
                     }
                 } else {
-                    Log.d(TAG, "Punto descartado del odómetro por baja precisión: ${accuracy}")
+                    Log.d(TAG, "Punto descartado por precisión no plausible: ${accuracy}m (perfil: $kineticProfile)")
                     return@launch
                 }
 
-                // Capa B: Guardado en DB con precisión dinámica (<=20m terrestre / <=80m vuelo)
-                val dbAccuracyLimit = if (kineticProfile == KineticProfile.FLIGHT) {
-                    AppConstants.Location.FLIGHT_MAX_ACCURACY_METERS
-                } else {
-                    MAX_GPS_ACCURACY
-                }
-                val isStationary = lastComputedSpeedMps < 0.28f || _currentActivityMode.value == ActivityMode.STOPPED
-                val shouldSkipDuplicateStopPoint = isStationary && lastPersistedLocation != null &&
-                        lastPersistedLocation!!.distanceTo(anchoredLocation) < 4f
+                // Capa B: Persistencia alineada con Capa A (distancia mínima en software + latido temporal)
+                val distFromLastPersisted = lastPersistedLocation?.distanceTo(anchoredLocation) ?: Float.MAX_VALUE
+                val elapsedSinceLastPersisted = lastPersistedLocation?.let { pointTimestamp - it.time } ?: Long.MAX_VALUE
+                val shouldPersistPoint = lastPersistedLocation == null ||
+                    distFromLastPersisted >= AppConstants.Location.MIN_PERSIST_DISTANCE_METERS ||
+                    elapsedSinceLastPersisted >= AppConstants.Location.PERSIST_HEARTBEAT_INTERVAL_MS
 
-                if (accuracy <= dbAccuracyLimit && !shouldSkipDuplicateStopPoint) {
+                if (shouldPersistPoint) {
                     persistenceDelegate.addLocationPoint(
                         routeId = routeId,
                         latitude = anchoredLocation.latitude,
@@ -624,7 +634,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                         altitude = anchoredLocation.altitude,
                         speed = anchoredLocation.speed
                     )
-                    lastPersistedLocation = Location(anchoredLocation)
+                    lastPersistedLocation = Location(anchoredLocation).apply { time = pointTimestamp }
                 }
 
                 updateServiceNotification(routeId)
@@ -928,7 +938,12 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 lastValidLocation = null
                 // Reiniciar seguimiento con el nuevo ID
                 _isTracking.value = false // Forzar reinicio en startTracking
-                startTracking(newName, newRouteId, 5000L, 2f)
+                startTracking(
+                    newName,
+                    newRouteId,
+                    AppConstants.Location.DEFAULT_TRACKING_INTERVAL_MS,
+                    AppConstants.Location.DEFAULT_TRACKING_DISTANCE_METERS
+                )
             }
         }
     }

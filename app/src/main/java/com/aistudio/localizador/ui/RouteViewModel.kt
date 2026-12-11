@@ -32,6 +32,7 @@ import com.aistudio.localizador.domain.usecase.GroupRoutesByDateUseCase
 import com.aistudio.localizador.domain.usecase.ShareExperienceUseCase
 import com.aistudio.localizador.domain.usecase.DayGroupUiModel
 import com.aistudio.localizador.domain.usecase.CountryFavoritesGroup
+import com.aistudio.localizador.domain.usecase.FavoriteSortOrder
 import com.aistudio.localizador.location.ActivityMode
 import com.aistudio.localizador.location.LocationService
 import com.aistudio.localizador.location.manager.KineticProfile
@@ -224,8 +225,8 @@ class RouteViewModel @Inject constructor(
         private set
     var selectedPointAddress by mutableStateOf<String?>(null)
         private set
-    var updateIntervalSeconds by mutableStateOf(5f)
-    var updateDistanceMeters by mutableStateOf(2f)
+    var updateIntervalSeconds by mutableStateOf(2f)
+    var updateDistanceMeters by mutableStateOf(0f)
     var defaultLatitude by mutableStateOf(-34.6037)
     var mapStrokeWidth by mutableStateOf(8f)
     var headerAlpha by mutableStateOf(0.45f)
@@ -571,9 +572,26 @@ class RouteViewModel @Inject constructor(
 
     val allSavedLocations: StateFlow<List<SavedLocation>> = repository.allSavedLocations.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allFavorites: StateFlow<List<SavedLocation>> = allSavedLocations
-    val groupedFavorites: StateFlow<List<CountryFavoritesGroup>> = allSavedLocations.map { list ->
-        groupFavoritesByLocationUseCase(list)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _favoriteSortOrder = MutableStateFlow(
+        FavoriteSortOrder.fromKey(prefsManager.getFavoriteSortOrder())
+    )
+    val favoriteSortOrder: StateFlow<FavoriteSortOrder> = _favoriteSortOrder.asStateFlow()
+
+    fun updateFavoriteSortOrder(order: FavoriteSortOrder) {
+        _favoriteSortOrder.value = order
+        prefsManager.setFavoriteSortOrder(order.name)
+    }
+
+    val groupedFavorites: StateFlow<List<CountryFavoritesGroup>> =
+        combine(allSavedLocations, _favoriteSortOrder) { list, sortOrder ->
+            groupFavoritesByLocationUseCase(list, sortOrder)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val sortedFlatFavorites: StateFlow<List<SavedLocation>> =
+        combine(allSavedLocations, _favoriteSortOrder) { list, sortOrder ->
+            groupFavoritesByLocationUseCase.sortFlat(list, sortOrder)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allRoutesForGrouping: StateFlow<List<com.aistudio.localizador.data.model.Route>> = repository.allRoutes.map { routes ->
         routes.filter { !it.name.startsWith("Parada") && (it.distanceMeters >= 25.0 || it.isActive) }

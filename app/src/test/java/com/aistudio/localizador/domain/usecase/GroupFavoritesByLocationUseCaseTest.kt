@@ -51,4 +51,37 @@ class GroupFavoritesByLocationUseCaseTest {
         val result = useCase(emptyList())
         assertEquals(0, result.size)
     }
+
+    @Test
+    fun `invoke con LOCATION_DATE_DESC ordena pais ciudad y ubicaciones por timestamp mas reciente`() {
+        val esAntiguo = SavedLocation(id = 1, name = "A Madrid Viejo", country = "España", city = "Madrid", latitude = 0.0, longitude = 0.0, timestamp = 1_000L)
+        val esReciente = SavedLocation(id = 2, name = "Z Madrid Nuevo", country = "España", city = "Madrid", latitude = 0.0, longitude = 0.0, timestamp = 3_000L)
+        val esSevilla = SavedLocation(id = 3, name = "Sevilla", country = "España", city = "Sevilla", latitude = 0.0, longitude = 0.0, timestamp = 2_000L)
+        val frReciente = SavedLocation(id = 4, name = "París Hoy", country = "Francia", city = "París", latitude = 0.0, longitude = 0.0, timestamp = 5_000L)
+
+        val result = useCase(
+            locations = listOf(esAntiguo, esReciente, esSevilla, frReciente),
+            sortOrder = FavoriteSortOrder.LOCATION_DATE_DESC
+        )
+
+        assertEquals(2, result.size)
+        assertEquals("Francia", result[0].countryName)
+        assertEquals("España", result[1].countryName)
+        assertEquals("Madrid", result[1].cities[0].cityName)
+        assertEquals("Sevilla", result[1].cities[1].cityName)
+        assertEquals(listOf("Z Madrid Nuevo", "A Madrid Viejo"), result[1].cities[0].locations.map { it.name })
+    }
+
+    @Test
+    fun `sortFlat con DATE_DESC y DATE_ASC ordena cronologicamente con desempate por id`() {
+        val p1 = SavedLocation(id = 1, name = "Primero", latitude = 0.0, longitude = 0.0, timestamp = 1_000L)
+        val p2 = SavedLocation(id = 2, name = "Segundo", latitude = 0.0, longitude = 0.0, timestamp = 3_000L)
+        val p3 = SavedLocation(id = 3, name = "Tercero", latitude = 0.0, longitude = 0.0, timestamp = 3_000L)
+
+        val desc = useCase.sortFlat(listOf(p1, p2, p3), FavoriteSortOrder.DATE_DESC)
+        assertEquals(listOf(3, 2, 1), desc.map { it.id })
+
+        val asc = useCase.sortFlat(listOf(p1, p2, p3), FavoriteSortOrder.DATE_ASC)
+        assertEquals(listOf(1, 2, 3), asc.map { it.id })
+    }
 }

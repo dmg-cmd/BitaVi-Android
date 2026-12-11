@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
@@ -41,7 +42,8 @@ fun SavedLocationsList(
     collapsedCountries: Set<String> = emptySet(),
     collapsedCities: Set<String> = emptySet(),
     onToggleCountry: ((String) -> Unit)? = null,
-    onToggleCity: ((String) -> Unit)? = null
+    onToggleCity: ((String) -> Unit)? = null,
+    flatLocations: List<SavedLocation>? = null
 ) {
     val localExpandedCountries = remember { mutableStateMapOf<String, Boolean>() }
     val localExpandedCities = remember { mutableStateMapOf<String, Boolean>() }
@@ -51,7 +53,19 @@ fun SavedLocationsList(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        groupedFavorites.forEach { group ->
+        if (flatLocations != null) {
+            items(items = flatLocations, key = { "flat_${it.id}" }) { location ->
+                LocationCard(
+                    location = location,
+                    onDelete = { onDelete(location) },
+                    onEdit = { onEdit(location) },
+                    onShowOnMap = { onShowOnMap(location) },
+                    onShare = { onShare(location) },
+                    onFocus = { onFocus(location) },
+                )
+            }
+        } else {
+            groupedFavorites.forEach { group ->
             val country = group.countryName
             item(key = country) {
                 val isCountryExpanded = if (onToggleCountry != null) {
@@ -142,6 +156,7 @@ fun SavedLocationsList(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -121,4 +121,31 @@ class SavedLocationsListTest {
         composeTestRule.onNodeWithText("Buenos Aires").assertIsDisplayed()
         composeTestRule.onNodeWithText("Obelisco").assertDoesNotExist()
     }
+
+    @Test
+    fun enModoListaDirectaMuestraLugaresSinEncabezadosDePaisNiCiudad() {
+        val flat = listOf(
+            location(2, "Último Lugar", "Córdoba", "Argentina"),
+            location(1, "Lugar Anterior", "Madrid", "España")
+        )
+        composeTestRule.setContent {
+            LocalizadorTheme {
+                SavedLocationsList(
+                    groupedFavorites = listOf(sampleGroup),
+                    flatLocations = flat,
+                    onShowOnMap = {},
+                    onShare = {},
+                    onEdit = {},
+                    onDelete = {},
+                    onFocus = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Último Lugar").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Lugar Anterior").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Argentina").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Buenos Aires").assertDoesNotExist()
+        composeTestRule.onNodeWithText("España").assertDoesNotExist()
+    }
 }

@@ -2,23 +2,33 @@ package com.aistudio.localizador.location.manager
 
 import android.location.Location
 import android.util.Log
+import com.aistudio.localizador.util.AppConstants
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 class StationaryAnchorManager(
     private val speedThresholdMps: Double = 0.25,
     private val timeThresholdMillis: Long = 120_000L,
-    private val accuracyAnchorThreshold: Float = 20f
+    private val accuracyAnchorThreshold: Float = 20f,
+    private val anchorActivationDelayMs: Long = AppConstants.Location.ANCHOR_ACTIVATION_DELAY_MS,
+    private val releaseDistanceMeters: Double = AppConstants.Location.ANCHOR_RELEASE_DISTANCE_METERS,
+    private val accuracyThreshold: Float = AppConstants.Location.FORCE_STOP_ACCURACY_THRESHOLD_METERS
 ) {
     private var anchorLocation: Location? = null
     private var firstLowSpeedTimeMillis: Long? = null
 
     private var lastValidGpsTimestamp: Long = 0L
     private var isForcedStopTriggered: Boolean = false
-    private val accuracyThreshold: Float = 25.0f
     private val forceStopTimeoutMs: Long = 3 * 60 * 1000L
 
     private var anchorLat: Double = 0.0
     private var anchorLon: Double = 0.0
     private var hasAnchor: Boolean = false
+    private var candidateAnchorLat: Double? = null
+    private var candidateAnchorLon: Double? = null
 
     fun processAnchor(currentLocation: Location): Location {
         val currentSpeed = if (currentLocation.hasSpeed()) currentLocation.speed.toDouble() else 0.0
@@ -81,23 +91,52 @@ class StationaryAnchorManager(
         lastValidGpsTimestamp = 0L
         isForcedStopTriggered = false
         hasAnchor = false
+        candidateAnchorLat = null
+        candidateAnchorLon = null
     }
 
-    fun processStationaryState(lat: Double, lon: Double, speed: Float) {
-        if (speed < speedThresholdMps) {
-            if (firstLowSpeedTimeMillis == null) {
-                firstLowSpeedTimeMillis = System.currentTimeMillis()
-            }
-            if (!hasAnchor) {
-                anchorLat = lat
-                anchorLon = lon
-                hasAnchor = true
-            }
-        } else {
-            if (speed > speedThresholdMps * 2) {
-                firstLowSpeedTimeMillis = null
+    fun processStationaryState(
+        lat: Double,
+        lon: Double,
+        speed: Float,
+        timestamp: Long = System.currentTimeMillis()
+    ) {
+        if (hasAnchor) {
+            val distFromAnchor = haversineDistance(anchorLat, anchorLon, lat, lon)
+            if (speed > speedThresholdMps * 2 || distFromAnchor >= releaseDistanceMeters) {
                 hasAnchor = false
+                firstLowSpeedTimeMillis = null
+                candidateAnchorLat = null
+                candidateAnchorLon = null
             }
+            return
+        }
+
+        if (speed < speedThresholdMps) {
+            val candLat = candidateAnchorLat
+            val candLon = candidateAnchorLon
+            if (firstLowSpeedTimeMillis == null || candLat == null || candLon == null) {
+                firstLowSpeedTimeMillis = timestamp
+                candidateAnchorLat = lat
+                candidateAnchorLon = lon
+            } else {
+                val distFromCandidate = haversineDistance(candLat, candLon, lat, lon)
+                if (distFromCandidate >= releaseDistanceMeters) {
+                    // Desplazamiento lento acumulado: re-centrar candidato sin congelar marcha lenta
+                    firstLowSpeedTimeMillis = timestamp
+                    candidateAnchorLat = lat
+                    candidateAnchorLon = lon
+                } else if ((timestamp - firstLowSpeedTimeMillis!!) >= anchorActivationDelayMs) {
+                    anchorLat = candLat
+                    anchorLon = candLon
+                    hasAnchor = true
+                }
+            }
+        } else if (speed > speedThresholdMps * 2) {
+            firstLowSpeedTimeMillis = null
+            candidateAnchorLat = null
+            candidateAnchorLon = null
+            hasAnchor = false
         }
     }
 
@@ -110,6 +149,17 @@ class StationaryAnchorManager(
     }
 
     fun evaluateRelease(lat: Double, lon: Double, speed: Float): Boolean {
-        return speed > speedThresholdMps * 2
+        return speed > speedThresholdMps * 2 ||
+            (hasAnchor && haversineDistance(anchorLat, anchorLon, lat, lon) >= releaseDistanceMeters)
+    }
+
+    private fun haversineDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2.0) +
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2.0)
+        val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+        return r * c
     }
 }

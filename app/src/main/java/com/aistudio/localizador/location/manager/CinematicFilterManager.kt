@@ -23,6 +23,8 @@ class CinematicFilterManager(
     private var refTimestamp: Long? = null
     private var refAltitude: Double? = null
     private var consecutiveOverspeedCount: Int = 0
+    private var firstOverspeedRejectionTimestamp: Long? = null
+    private val recentAccuracySamples = ArrayDeque<Pair<Double, Long>>()
 
     private var lowSpeedStartTimestamp: Long? = null
     private var isAutoStopTriggered: Boolean = false
@@ -34,6 +36,8 @@ class CinematicFilterManager(
         refTimestamp = null
         refAltitude = null
         consecutiveOverspeedCount = 0
+        firstOverspeedRejectionTimestamp = null
+        recentAccuracySamples.clear()
         lowSpeedStartTimestamp = null
         isAutoStopTriggered = false
     }
@@ -44,6 +48,7 @@ class CinematicFilterManager(
         refTimestamp = timestamp
         refAltitude = altitudeMeters
         consecutiveOverspeedCount = 0
+        firstOverspeedRejectionTimestamp = null
         lowSpeedStartTimestamp = null
         isAutoStopTriggered = false
     }
@@ -96,6 +101,23 @@ class CinematicFilterManager(
                 (altitudeMeters >= 30.0 || speed > AppConstants.Location.FLIGHT_TRIGGER_SPEED_MPS)) {
                 currentProfile = KineticProfile.FLIGHT
                 consecutiveOverspeedCount = 0
+                firstOverspeedRejectionTimestamp = null
+                refLatitude = lat
+                refLongitude = lon
+                refTimestamp = timestamp
+                refAltitude = altitudeMeters
+                return true
+            }
+            val firstReject = firstOverspeedRejectionTimestamp ?: timestamp.also {
+                firstOverspeedRejectionTimestamp = it
+            }
+            // Válvula de escape tras 30 s de bloqueos si entra una lectura terrestre coherente
+            if (currentProfile == KineticProfile.TERRESTRIAL &&
+                (timestamp - firstReject) >= AppConstants.Location.CINEMATIC_ESCAPE_TIMEOUT_MS &&
+                speed >= 0.5f && speed <= limitSpeed
+            ) {
+                consecutiveOverspeedCount = 0
+                firstOverspeedRejectionTimestamp = null
                 refLatitude = lat
                 refLongitude = lon
                 refTimestamp = timestamp
@@ -106,6 +128,7 @@ class CinematicFilterManager(
         }
 
         consecutiveOverspeedCount = 0
+        firstOverspeedRejectionTimestamp = null
 
         // Auto-stop terrestre (3 min): se suprime por completo en perfil FLIGHT
         if (currentProfile == KineticProfile.TERRESTRIAL) {
@@ -133,6 +156,57 @@ class CinematicFilterManager(
     fun isAutoStopActive(): Boolean = isAutoStopTriggered
 
     fun getCurrentProfile(): KineticProfile = currentProfile
+
+    /**
+     * Evalúa si la precisión de una muestra es plausible usando la mediana móvil reciente,
+     * filtrando picos súbitos sin descartar tramos urbanos estables dentro del techo duro.
+     */
+    fun isAccuracyPlausible(
+        accuracy: Float,
+        timestamp: Long,
+        isFlight: Boolean = currentProfile == KineticProfile.FLIGHT
+    ): Boolean {
+        if (accuracy <= 0f) return false
+        val hardLimit = if (isFlight) {
+            AppConstants.Location.FLIGHT_MAX_ACCURACY_METERS.toDouble()
+        } else {
+            AppConstants.Location.MAX_POCKET_ACCURACY_METERS.toDouble()
+        }
+        if (accuracy.toDouble() > hardLimit) return false
+        if (isFlight) return true
+
+        while (recentAccuracySamples.isNotEmpty() &&
+            (timestamp - recentAccuracySamples.first().second) > AppConstants.Location.ACCURACY_MEDIAN_WINDOW_MS
+        ) {
+            recentAccuracySamples.removeFirst()
+        }
+
+        val isPlausible = if (recentAccuracySamples.size >= 3) {
+            val sorted = recentAccuracySamples.map { it.first }.sorted()
+            val mid = sorted.size / 2
+            val median = if (sorted.size % 2 == 0) {
+                (sorted[mid - 1] + sorted[mid]) / 2.0
+            } else {
+                sorted[mid]
+            }
+            val adaptiveLimit = minOf(
+                hardLimit,
+                maxOf(
+                    median * AppConstants.Location.ADAPTIVE_ACCURACY_MULTIPLIER,
+                    AppConstants.Location.ADAPTIVE_ACCURACY_MIN_FLOOR_METERS
+                )
+            )
+            accuracy.toDouble() <= adaptiveLimit
+        } else {
+            true
+        }
+
+        recentAccuracySamples.addLast(accuracy.toDouble() to timestamp)
+        if (recentAccuracySamples.size > AppConstants.Location.ACCURACY_MEDIAN_MAX_SAMPLES) {
+            recentAccuracySamples.removeFirst()
+        }
+        return isPlausible
+    }
 
     private fun haversineDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6371000.0

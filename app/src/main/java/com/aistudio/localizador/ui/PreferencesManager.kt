@@ -43,4 +43,7 @@ class PreferencesManager(context: Context) {
 
     fun setHeaderAlpha(alpha: Float) { prefs.edit { putFloat("top_bar_alpha", alpha) } }
     fun getHeaderAlpha(): Float = prefs.getFloat("top_bar_alpha", 0.45f)
+
+    fun getFavoriteSortOrder(): String = prefs.getString("favorite_sort_order", "DATE_DESC") ?: "DATE_DESC"
+    fun setFavoriteSortOrder(orderName: String) { prefs.edit { putString("favorite_sort_order", orderName) } }
 }

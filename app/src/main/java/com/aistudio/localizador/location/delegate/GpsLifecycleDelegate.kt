@@ -74,7 +74,7 @@ class GpsLifecycleDelegate @Inject constructor(
         val client = fusedLocationClient ?: return false
         val callback = locationCallback ?: return false
         val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, interval).apply {
-            setMinUpdateIntervalMillis(interval / 2)
+            setMinUpdateIntervalMillis((interval / 2).coerceAtLeast(1000L))
             setMinUpdateDistanceMeters(distance)
             setMaxUpdateDelayMillis(0)
         }.build()

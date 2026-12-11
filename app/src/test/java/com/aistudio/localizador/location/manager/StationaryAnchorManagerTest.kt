@@ -1,9 +1,12 @@
 package com.aistudio.localizador.location.manager
 
-import com.aistudio.localizador.location.manager.StationaryAnchorManager
+import android.location.Location
 import io.mockk.clearAllMocks
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,33 +26,70 @@ class StationaryAnchorManagerTest {
     }
 
     @Test
-    fun `cuando la velocidad es inferior al umbral de anclaje se congela la posicion`() {
+    fun `un solo punto con velocidad baja no debe congelar inmediatamente la posicion`() {
         val latFija = -34.6037
         val lonFija = -58.3816
 
-        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f)
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f, timestamp = 1_000L)
 
-        val latDrift = -34.6039
-        val lonDrift = -58.3818
+        val latSiguiente = -34.6038
+        val lonSiguiente = -58.3817
+        val resuelta = anchorManager.getResolvedCoordinate(latSiguiente, lonSiguiente)
 
-        val coordenadaProcesada = anchorManager.getResolvedCoordinate(latDrift, lonDrift)
-
-        assertEquals("La latitud procesada debe retornar la de anclaje para mitigar el drift", latFija, coordenadaProcesada.first, 0.0001)
-        assertEquals("La longitud procesada debe retornar la de anclaje para mitigar el drift", lonFija, coordenadaProcesada.second, 0.0001)
+        assertEquals(latSiguiente, resuelta.first, 0.00001)
+        assertEquals(lonSiguiente, resuelta.second, 0.00001)
     }
 
     @Test
-    fun `cuando el usuario reanuda velocidad sostenida el anclaje debe liberarse`() {
+    fun `cuando la velocidad baja se sostiene por 15 segundos dentro de 15 metros se congela la posicion`() {
         val latFija = -34.6037
         val lonFija = -58.3816
-        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f)
 
-        val latNueva = -34.6100
-        val lonNueva = -58.3900
-        val velocidadDeMarcha = 4.5f
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f, timestamp = 1_000L)
+        anchorManager.processStationaryState(latFija + 0.00002, lonFija, speed = 0.1f, timestamp = 16_500L)
 
-        val anclajeLiberado = anchorManager.evaluateRelease(latNueva, lonNueva, velocidadDeMarcha)
+        val latDrift = -34.60375
+        val lonDrift = -58.38165
+        val coordenadaProcesada = anchorManager.getResolvedCoordinate(latDrift, lonDrift)
 
-        assertTrue("El anclaje debe romperse debido al movimiento sostenido", anclajeLiberado)
+        assertEquals("La latitud procesada debe retornar la de anclaje tras 15s", latFija, coordenadaProcesada.first, 0.00001)
+        assertEquals("La longitud procesada debe retornar la de anclaje tras 15s", lonFija, coordenadaProcesada.second, 0.00001)
+    }
+
+    @Test
+    fun `al desplazarse mas de 15 metros el anclaje debe liberarse incluso con velocidad cero`() {
+        val latFija = -34.6037
+        val lonFija = -58.3816
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.0f, timestamp = 1_000L)
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.0f, timestamp = 17_000L)
+
+        val latLejana = latFija + (20.0 / 111195.0)
+        assertTrue(
+            "evaluateRelease debe liberar el ancla al superar 15m aunque speed == 0f",
+            anchorManager.evaluateRelease(latLejana, lonFija, speed = 0.0f)
+        )
+
+        anchorManager.processStationaryState(latLejana, lonFija, speed = 0.0f, timestamp = 20_000L)
+        val resuelta = anchorManager.getResolvedCoordinate(latLejana, lonFija)
+        assertEquals(latLejana, resuelta.first, 0.00001)
+        assertEquals(lonFija, resuelta.second, 0.00001)
+    }
+
+    @Test
+    fun `when moving fast el anclaje debe liberarse por velocidad`() {
+        val latFija = -34.6037
+        val lonFija = -58.3816
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f, timestamp = 1_000L)
+        anchorManager.processStationaryState(latFija, lonFija, speed = 0.1f, timestamp = 17_000L)
+
+        assertTrue(anchorManager.evaluateRelease(latFija, lonFija, speed = 4.5f))
+    }
+
+    @Test
+    fun `shouldForceStop no dispara parada con precision de 35m dentro del techo de bolsillo`() {
+        val loc = mockk<Location>()
+        every { loc.accuracy } returns 35f
+
+        assertFalse("Precision de 35m <= 50m no debe disparar forceStop", anchorManager.shouldForceStop(loc))
     }
 }

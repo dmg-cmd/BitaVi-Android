@@ -1,4 +1,4 @@
-# BitaVi — Bitácora Táctica de Rutas & IA (v3.3.5)
+# BitaVi — Bitácora Táctica de Rutas & IA (v3.3.7)
 
 **BitaVi** es una suite profesional de seguimiento geográfico, telemetría táctica de campo y análisis de rutas mediante Inteligencia Artificial (Llama 3.3). Desarrollada con estándares de arquitectura limpia en Jetpack Compose para Android.
 

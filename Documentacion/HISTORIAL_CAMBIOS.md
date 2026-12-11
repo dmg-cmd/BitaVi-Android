@@ -1,3 +1,37 @@
+## [2026-12-11 19:40] Selector Completo de Ordenación de Puntos Favoritos (v3.3.7-RC1)
+
+### Logro
+Se incorpora un selector de ordenación persistente en la pantalla *Favoritos y Destacados* estableciendo como vista predeterminada **"Más recientes primero"** (último favorito arriba en lista directa), junto con opciones cronológica inversa y agrupadas por País y Ciudad (*recientes* o *A–Z*).
+
+### Detalles Técnicos
+- **`GroupFavoritesByLocationUseCase.kt`:** Incorporación del enum `FavoriteSortOrder` (`DATE_DESC`, `DATE_ASC`, `LOCATION_DATE_DESC`, `LOCATION_ALPHA`), soporte de orden cronológico dentro de grupos (`LOCATION_DATE_DESC`) y método `sortFlat()` para vistas planas.
+- **`PreferencesManager.kt` & `RouteViewModel.kt`:** Persistencia de preferencia (`favorite_sort_order`, default `DATE_DESC`), exposición reactiva de `favoriteSortOrder`, `updateFavoriteSortOrder()`, `groupedFavorites` y `sortedFlatFavorites`.
+- **`SavedLocationsList.kt` & `SavedLocationsScreen.kt`:** Soporte de renderizado plano (`flatLocations`) en `LazyColumn`, botón desplegable `SwapVert` en `TopAppBar`, fila indicadora del orden activo y visibilidad condicional de *Contraer/Expandir todo* únicamente en modos agrupados.
+- **Pruebas:** Ampliación de `GroupFavoritesByLocationUseCaseTest.kt` (5 tests) y `SavedLocationsListTest.kt` (5 tests).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261211_1940_*`; ascenso sincronizado a `v3.3.7-RC1` (`versionCode = 34`, `versionName = "3.3.7"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (143 tests ejecutados, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` en 2m 17s (58 tareas).
+
+## [2026-12-11 18:30] Optimización de Posicionamiento Continuo GPS y Prevención de Líneas Rectas (v3.3.6-RC1)
+
+### Logro
+Se corrige la omisión de puntos intermedios y el trazado de líneas rectas entre puntos distantes alineando la persistencia de rutas con el odómetro mediante mediana adaptativa, eliminando el congelamiento instantáneo en reposo, incrementando la densidad de muestreo GPS y habilitando ruptura automática de segmentos en huecos terrestres mayores a `500 m`.
+
+### Detalles Técnicos
+- **`AppConstants.kt`:** Incorporación de parámetros centralizados (`DEFAULT_TRACKING_INTERVAL_MS = 2000L`, `DEFAULT_TRACKING_DISTANCE_METERS = 0f`, `ADAPTIVE_ACCURACY_MIN_FLOOR_METERS = 20.0`, `ADAPTIVE_ACCURACY_MULTIPLIER = 2.5`, `ACCURACY_MEDIAN_WINDOW_MS = 60_000L`, `MIN_PERSIST_DISTANCE_METERS = 5.0f`, `PERSIST_HEARTBEAT_INTERVAL_MS = 60_000L`, `MAX_SEGMENT_GAP_METERS = 500.0`, `CINEMATIC_ESCAPE_TIMEOUT_MS = 30_000L`, `ANCHOR_ACTIVATION_DELAY_MS = 15_000L`, `ANCHOR_RELEASE_DISTANCE_METERS = 15.0`, `FORCE_STOP_ACCURACY_THRESHOLD_METERS = 50f`).
+- **`CinematicFilterManager.kt`:** Válvula de escape de `30 s` ante bloqueos prolongados por sobrevelocidad terrestre con lectura coherente, y evaluación estadística de precisión `isAccuracyPlausible()` basada en mediana móvil (`max(mediana * 2.5, 20.0)` con techo `50 m` terrestre / `80 m` vuelo).
+- **`StationaryAnchorManager.kt` & `GpsFilterPipeline.kt`:** Reemplazo del anclaje inmediato en 1 muestra por permanencia sostenida (`>= 15 s` dentro de `15 m`) con liberación automática al superar `15 m` incluso si `speed == 0f`, elevando `accuracyThreshold` de parada forzada a `50f` m.
+- **`GpsLifecycleDelegate.kt`, `RouteViewModel.kt` & `LocationService.kt`:** Muestreo predeterminado a `2 s` y `0 m` (`minUpdateIntervalMillis >= 1000L`), eliminación de la asimetría `<= 50 m` vs `<= 20 m` entre Capa A y Capa B, y persistencia controlada por distancia mínima en software (`5 m`) o latido temporal (`60 s`).
+- **`RouteSegmenter.kt`:** Corte de segmento en `toGradientRouteSegments()` cuando dos puntos consecutivos terrestres superan `500 m` sin velocidad aeronáutica.
+- **Pruebas Unitarias:** Ampliación de `CinematicFilterManagerTest.kt` (12 tests), `StationaryAnchorManagerTest.kt` (5 tests), `GpsFilterPipelineTest.kt` (6 tests) y creación de `RouteSegmenterTest.kt` (3 tests).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261211_1830_*`; ascenso sincronizado a `v3.3.6-RC1` (`versionCode = 33`, `versionName = "3.3.6"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (140 tests ejecutados, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` en 2m 2s (58 tareas).
+
 ## [2026-12-10 12:45] Geocodificación Automática de Puntos Desconocidos Exclusivamente por Wi-Fi (v3.3.5-RC1)
 
 ### Logro

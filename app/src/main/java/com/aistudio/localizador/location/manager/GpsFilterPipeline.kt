@@ -24,7 +24,8 @@ class GpsFilterPipeline(
         stationaryAnchor.processStationaryState(
             lat = rawPoint.latitude,
             lon = rawPoint.longitude,
-            speed = rawPoint.speed
+            speed = rawPoint.speed,
+            timestamp = rawPoint.timestamp
         )
 
         val resolvedCoordinate = stationaryAnchor.getResolvedCoordinate(
@@ -48,4 +49,11 @@ class GpsFilterPipeline(
     }
 
     fun shouldForceStop(location: Location): Boolean = stationaryAnchor.shouldForceStop(location)
+
+    fun isAccuracyPlausible(accuracy: Float, timestamp: Long): Boolean =
+        cinematicFilter.isAccuracyPlausible(
+            accuracy = accuracy,
+            timestamp = timestamp,
+            isFlight = cinematicFilter.getCurrentProfile() == KineticProfile.FLIGHT
+        )
 }

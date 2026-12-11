@@ -27,6 +27,19 @@ object AppConstants {
         const val GEOFENCE_DEPARTURE_RADIUS_METERS = 50f
         const val GEOFENCE_DEPARTURE_ID = "bitavi_departure_geofence"
         const val TOLERANT_GPS_ACCURACY_METERS = 45f
+        const val DEFAULT_TRACKING_INTERVAL_MS = 2000L
+        const val DEFAULT_TRACKING_DISTANCE_METERS = 0f
+        const val ADAPTIVE_ACCURACY_MIN_FLOOR_METERS = 20.0
+        const val ADAPTIVE_ACCURACY_MULTIPLIER = 2.5
+        const val ACCURACY_MEDIAN_WINDOW_MS = 60_000L
+        const val ACCURACY_MEDIAN_MAX_SAMPLES = 600
+        const val MIN_PERSIST_DISTANCE_METERS = 5.0f
+        const val PERSIST_HEARTBEAT_INTERVAL_MS = 60_000L
+        const val MAX_SEGMENT_GAP_METERS = 500.0
+        const val CINEMATIC_ESCAPE_TIMEOUT_MS = 30_000L
+        const val ANCHOR_ACTIVATION_DELAY_MS = 15_000L
+        const val ANCHOR_RELEASE_DISTANCE_METERS = 15.0
+        const val FORCE_STOP_ACCURACY_THRESHOLD_METERS = MAX_POCKET_ACCURACY_METERS
     }
 
     object Map {
