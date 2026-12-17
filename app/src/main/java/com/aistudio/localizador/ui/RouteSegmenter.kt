@@ -76,13 +76,13 @@ fun List<LocationPoint>.toRouteSegments(): List<SegmentoRuta> {
 /**
  * Genera segmentos de polilínea con colores tácticos de alto contraste basados en velocidad real (km/h).
  * Evita tonos claros (amarillo, celeste o verde lima) que se pierden sobre mapas claros:
- * - < 2 km/h: Rojo intenso (#D32F2F)
- * - 2-7 km/h: Verde esmeralda oscuro (#2E7D32)
- * - 7-20 km/h: Azul profundo (#1565C0)
- * - 20-60 km/h: Violeta intenso (#7B1FA2)
- * - 60-100 km/h: Naranja intenso (#E65100)
- * - 100-250 km/h: Magenta profundo (#C2185B)
- * - >= 250 km/h: Turquesa aeronáutico (#00838F)
+ * - < 2 km/h: Rojo vivo (#E53935)
+ * - 2-7 km/h: Verde esmeralda vivo (#00C853)
+ * - 7-20 km/h: Azul brillante (#2979FF)
+ * - 20-60 km/h: Violeta brillante (#AA00FF)
+ * - 60-100 km/h: Naranja vivo (#FF6D00)
+ * - 100-250 km/h: Rosa fucsia vibrante (#FF4081)
+ * - >= 250 km/h: Cian aeronáutico (#00B8D4)
  */
 fun List<LocationPoint>.toGradientRouteSegments(
     colorUseCase: RouteColorUseCase,
