@@ -1,4 +1,4 @@
-# BitaVi — Bitácora Táctica de Rutas & IA (`v3.3.9`)
+# BitaVi — Bitácora Táctica de Rutas & IA (`v3.4.0`)
 
 [![Compilar y Publicar APK (BitaVi)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml)
 [![Descargar último APK](https://img.shields.io/github/v/release/dmg-cmd/BitaVi-Android?include_prereleases&label=Descargar%20APK&color=2ea44f)](https://github.com/dmg-cmd/BitaVi-Android/releases/latest)
@@ -37,7 +37,7 @@
 - **Ventana Superior Táctica:** muestra en vivo modo de tráfico (*Detenido*, *Caminata*, *Bicicleta*, *Vehículo*, *Vuelo*), velocidad cinemática, altitud GPS en metros, distancia geodésica al primer punto, tiempo transcurrido y atenuador de transparencia configurable (`15%–85%`).
 - **Posicionamiento Continuo Adaptativo (`v3.3.6`):** muestreo cada `2 s` con filtro cinemático, mediana adaptativa de precisión, anclaje estacionario por permanencia sostenida y corte automático de segmentos cuando existen saltos terrestres mayores a `500 m`.
 - **Modo Automático y Paradas Fijas:** inicia la grabación al detectar desplazamiento (`> 25 m`), registra paradas en Favoritos si no hay desplazamiento neto y pausa automáticamente tras `15 min` de inactividad.
-- **Escala Cromática Extendida de Velocidad (`v3.3.9`):** trazado por tramos en 7 colores de alto contraste (`< 2`, `2–7`, `7–20`, `20–60`, `60–100`, `100–250` y `250+ km/h`) con leyenda de 2 filas e indicador superior en vivo sincronizado.
+- **Escala Cromática Extendida de Velocidad (`v3.4.0`):** trazado por tramos en 7 colores vivos de alto contraste (`< 2`, `2–7`, `7–20`, `20–60`, `60–100`, `100–250` y `250+ km/h`) con cartel unificado *"Velocidad en Km/h"* de puntos grandes e indicador superior en vivo sincronizado.
 - **Modo Vuelo Automático:** activación aeronáutica desde `250 km/h` (con soporte continuo hasta `1200 km/h`).
 - **Resumen para Reloj:** notificaciones periódicas configurables (`1m`, `3m`, `5m`, `10m`, `15m`) y avisos de proximidad **"Cerca de mí"**.
 - **Mapas Multifuente (`osmdroid`):** OpenStreetMap, fotografía satelital, mapa topográfico y modo **Mapas Offline**.

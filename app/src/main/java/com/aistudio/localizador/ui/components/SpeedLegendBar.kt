@@ -5,12 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.aistudio.localizador.domain.usecase.RouteColorUseCase
 
 /**
- * Barra compacta de referencia de colores del trazado según rango de velocidad (km/h).
+ * Barra compacta de referencia de colores del trazado según rango de velocidad (Km/h).
  * Comparte la misma escala táctica tanto en la ruta en vivo como en rutas guardadas.
  */
 @Composable
@@ -36,27 +38,28 @@ fun SpeedLegendBar(
         modifier = modifier
             .fillMaxWidth()
             .background(containerColor, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(
+        Text(
+            text = "Velocidad en Km/h",
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1
+        )
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_STOPPED_SLOW), etiqueta = "<2")
             ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_WALKING), etiqueta = "2-7")
             ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_BIKING), etiqueta = "7-20")
-            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_DRIVING), etiqueta = "20-60 km/h")
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_DRIVING), etiqueta = "20-60")
             ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_HIGHWAY), etiqueta = "60-100")
             ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_HIGH_SPEED), etiqueta = "100-250")
-            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_FLIGHT), etiqueta = "✈ 250+ km/h")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_FLIGHT), etiqueta = "✈250+")
         }
     }
 }
@@ -69,16 +72,16 @@ private fun ReferenciaVelocidadItem(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(9.dp)
-                .background(color, RoundedCornerShape(50))
-                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(50))
+                .size(14.dp)
+                .background(color, CircleShape)
+                .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = etiqueta,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.92f),
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.95f),
             maxLines = 1
         )
     }

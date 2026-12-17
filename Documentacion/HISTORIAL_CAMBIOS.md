@@ -1,3 +1,17 @@
+## [2026-12-17 19:30] Cartel "Velocidad en Km/h" Unificado y Puntos Grandes de Alto Contraste (v3.4.0-RC1)
+
+### Logro
+Se rediseña el cartel de leyenda de velocidades para mostrar un único título **"Velocidad en Km/h"**, agrupar los 7 rangos juntos sin repetir `Km/h` en cada etiqueta y ampliar los puntos de color a `14.dp` con una paleta de mayor luminosidad y separación visual.
+
+### Detalles Técnicos
+- **`SpeedLegendBar.kt`:** Encabezado `"Velocidad en Km/h"`, disposición conjunta mediante `FlowRow` (`<2`, `2-7`, `7-20`, `20-60`, `60-100`, `100-250`, `✈250+`), puntos circulares ampliados de `9.dp` a `14.dp` (`CircleShape`) y borde blanco de `1.5.dp`.
+- **`RouteColorUseCase.kt` & `RouteSegmenter.kt`:** Mayor contraste y separación cromática entre rangos (`#E53935`, `#00C853`, `#2979FF`, `#AA00FF`, `#FF6D00`, `#FF4081`, `#00B8D4`).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261217_1930_*`; ascenso sincronizado a `v3.4.0-RC1` (`versionCode = 37`, `versionName = "3.4.0"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt`, `README.md` y `Documentacion/GUIA_USUARIO.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (151 tests ejecutados en 32 suites, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` (58 tareas).
+
 ## [2026-12-17 19:15] Escala Cromática de Velocidades hasta 100/250 km/h y Modo Vuelo desde 250 km/h (v3.3.9-RC1)
 
 ### Logro

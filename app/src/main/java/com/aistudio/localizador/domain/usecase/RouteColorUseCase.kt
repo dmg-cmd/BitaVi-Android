@@ -21,20 +21,20 @@ class RouteColorUseCase @Inject constructor() {
     }
 
     companion object {
-        /** Rojo intenso (< 2 km/h: Inicio / Detenido / Paso muy lento) */
-        const val COLOR_STOPPED_SLOW: Int = 0xFFD32F2F.toInt()
-        /** Verde esmeralda oscuro (2 – 7 km/h: Caminata) */
-        const val COLOR_WALKING: Int = 0xFF2E7D32.toInt()
-        /** Azul profundo (7 – 20 km/h: Bicicleta / Urbano lento) */
-        const val COLOR_BIKING: Int = 0xFF1565C0.toInt()
-        /** Violeta intenso (20 – 60 km/h: Vehículo urbano) */
-        const val COLOR_DRIVING: Int = 0xFF7B1FA2.toInt()
-        /** Naranja intenso (60 – 100 km/h: Ruta / Carretera) */
-        const val COLOR_HIGHWAY: Int = 0xFFE65100.toInt()
-        /** Magenta profundo (100 – < 250 km/h: Autopista rápida / Tren) */
-        const val COLOR_HIGH_SPEED: Int = 0xFFC2185B.toInt()
-        /** Turquesa aeronáutico (≥ 250 km/h: Vuelo) */
-        const val COLOR_FLIGHT: Int = 0xFF00838F.toInt()
+        /** Rojo vivo (< 2 km/h: Inicio / Detenido / Paso muy lento) */
+        const val COLOR_STOPPED_SLOW: Int = 0xFFE53935.toInt()
+        /** Verde esmeralda vivo (2 – 7 km/h: Caminata) */
+        const val COLOR_WALKING: Int = 0xFF00C853.toInt()
+        /** Azul brillante (7 – 20 km/h: Bicicleta / Urbano lento) */
+        const val COLOR_BIKING: Int = 0xFF2979FF.toInt()
+        /** Violeta brillante (20 – 60 km/h: Vehículo urbano) */
+        const val COLOR_DRIVING: Int = 0xFFAA00FF.toInt()
+        /** Naranja vivo (60 – 100 km/h: Ruta / Carretera) */
+        const val COLOR_HIGHWAY: Int = 0xFFFF6D00.toInt()
+        /** Rosa fucsia vibrante (100 – < 250 km/h: Autopista rápida / Tren) */
+        const val COLOR_HIGH_SPEED: Int = 0xFFFF4081.toInt()
+        /** Cian aeronáutico (≥ 250 km/h: Vuelo) */
+        const val COLOR_FLIGHT: Int = 0xFF00B8D4.toInt()
 
         /**
          * Mapea una velocidad en km/h al color táctico correspondiente dentro de los 7 rangos.
@@ -56,13 +56,13 @@ class RouteColorUseCase @Inject constructor() {
     /**
      * Convierte la velocidad instantánea (en m/s) en un color táctico de alto contraste
      * sobre mapas claros y oscuros, usando rangos fijos en km/h:
-     * - < 2 km/h       -> Rojo intenso (#D32F2F)
-     * - 2 - 7 km/h     -> Verde esmeralda oscuro (#2E7D32)
-     * - 7 - 20 km/h    -> Azul profundo (#1565C0)
-     * - 20 - 60 km/h   -> Violeta intenso (#7B1FA2)
-     * - 60 - 100 km/h  -> Naranja intenso (#E65100)
-     * - 100 - 250 km/h -> Magenta profundo (#C2185B)
-     * - ≥ 250 km/h     -> Turquesa aeronáutico (#00838F)
+     * - < 2 km/h       -> Rojo vivo (#E53935)
+     * - 2 - 7 km/h     -> Verde esmeralda vivo (#00C853)
+     * - 7 - 20 km/h    -> Azul brillante (#2979FF)
+     * - 20 - 60 km/h   -> Violeta brillante (#AA00FF)
+     * - 60 - 100 km/h  -> Naranja vivo (#FF6D00)
+     * - 100 - 250 km/h -> Rosa fucsia vibrante (#FF4081)
+     * - ≥ 250 km/h     -> Cian aeronáutico (#00B8D4)
      */
     fun speedToTacticalColor(speedMps: Float): Int {
         val speedKmh = (speedMps * 3.6f).coerceAtLeast(0f)
