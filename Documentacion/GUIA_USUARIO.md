@@ -1,6 +1,6 @@
 # 📱 Manual de Uso — BitaVi (Bitácora Táctica de Rutas)
 
-**Versión documentada:** `v3.3.8-RC1`
+**Versión documentada:** `v3.3.9-RC1`
 
 Bienvenido a **BitaVi**, tu bitácora táctica para grabar recorridos GPS, administrar puntos de interés con fotografías, consultar telemetría en tiempo real, analizar rutas con Inteligencia Artificial y respaldar toda tu información de forma segura.
 
@@ -62,13 +62,20 @@ En la parte superior verás una tarjeta translúcida con tus métricas actuales:
 ### Grabación manual de una ruta
 1. Pulsa el botón de iniciar grabación (`+` / **Grabar**) en el mapa.
 2. Escribe un nombre para la ruta o conserva el nombre sugerido automáticamente con fecha y hora.
-3. Confirma para comenzar. La traza se dibujará en tiempo real coloreada según tu velocidad por tramos.
+3. Confirma para comenzar. La traza se dibujará en tiempo real coloreada según tu velocidad por tramos en **7 rangos de color**:
+   - **Rojo intenso (`< 2 km/h`):** Detenido / Paso muy lento.
+   - **Verde esmeralda (`2–7 km/h`):** Caminata.
+   - **Azul profundo (`7–20 km/h`):** Bicicleta / Urbano lento.
+   - **Violeta intenso (`20–60 km/h`):** Vehículo urbano.
+   - **Naranja intenso (`60–100 km/h`):** Ruta / Carretera.
+   - **Magenta profundo (`100–250 km/h`):** Autopista rápida / Tren.
+   - **Turquesa aeronáutico (`250+ km/h`):** ✈️ Vuelo.
 4. Mientras grabas puedes añadir **Marcadores (Waypoints)** pulsando sobre el control correspondiente o haciendo una **pulsación prolongada en el mapa**, adjuntando título, descripción y foto.
 5. Cuando termines, detén la grabación desde los controles de ruta para guardarla en tu historial.
 
 ### Modos inteligentes (menú lateral izquierdo)
 - **⚡ Modo Automático:** detecta cuando te desplazas de forma sostenida (`> 25 m`) para iniciar una ruta automáticamente, y la cierra tras `15 minutos` de reposo. Si el desplazamiento neto fue menor a `25 m`, en lugar de ensuciar tu historial con una ruta vacía, BitaVi registra o acumula el tiempo como un **Punto de Parada** en Favoritos.
-- **✈️ Modo Vuelo Automático:** al detectar velocidades aeronáuticas y ascenso sostenido, adapta el filtro cinemático para trazar vuelos comerciales de forma continua hasta `1200 km/h`.
+- **✈️ Modo Vuelo Automático:** al alcanzar o superar `250 km/h` con ascenso sostenido, adapta el filtro cinemático para trazar vuelos comerciales de forma continua hasta `1200 km/h`.
 - **📍 Avisos "Cerca de mí":** emite una alerta cuando te aproximas a uno de tus lugares guardados.
 - **⌚ Resumen para Reloj:** envía resúmenes periódicos de telemetría (configurables cada `1m`, `3m`, `5m`, `10m` o `15m`) ideales para visualizar en tu smartwatch.
 
@@ -164,4 +171,4 @@ Desde el menú lateral izquierdo dispones de tres herramientas de respaldo y lim
   Verifica en los ajustes de Android que BitaVi tenga el permiso de ubicación en **"Permitir todo el tiempo"** y sin restricciones de ahorro de batería.
 
 ---
-*BitaVi — Manual de Usuario oficial para `v3.3.8-RC1`*
+*BitaVi — Manual de Usuario oficial para `v3.3.9-RC1`*

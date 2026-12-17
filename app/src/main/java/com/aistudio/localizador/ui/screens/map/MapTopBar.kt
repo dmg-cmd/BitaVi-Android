@@ -24,9 +24,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.aistudio.localizador.domain.usecase.RouteColorUseCase
 import com.aistudio.localizador.location.ActivityMode
 import com.aistudio.localizador.location.manager.KineticProfile
 import com.aistudio.localizador.ui.components.TopBarLocalizador
+import com.aistudio.localizador.util.AppConstants
 import java.util.Locale
 
 @Composable
@@ -51,7 +53,12 @@ fun BoxScope.MapTopBar(
             .align(Alignment.TopCenter)
             .zIndex(1f)
     ) {
-        val modoTraficoText = if (kineticProfile == KineticProfile.FLIGHT) {
+        val speedMps = latestLocation?.speed ?: 0f
+        val speedKmh = speedMps * 3.6f
+        val isFlight = kineticProfile == KineticProfile.FLIGHT ||
+            speedMps >= AppConstants.Location.FLIGHT_TRIGGER_SPEED_MPS
+
+        val modoTraficoText = if (isFlight) {
             "✈️ Vuelo"
         } else {
             when (activityMode) {
@@ -63,12 +70,10 @@ fun BoxScope.MapTopBar(
             }
         }
 
-        val speedKmh = (latestLocation?.speed ?: 0f) * 3.6f
-        val colorActual = when {
-            speedKmh < 2.0f -> Color(0xFFD32F2F)
-            speedKmh <= 7.0f -> Color(0xFF2E7D32)
-            speedKmh <= 20.0f -> Color(0xFF1565C0)
-            else -> Color(0xFF7B1FA2)
+        val colorActual = if (isFlight) {
+            Color(RouteColorUseCase.COLOR_FLIGHT)
+        } else {
+            Color(RouteColorUseCase.colorForSpeedKmh(speedKmh))
         }
 
         TopBarLocalizador(

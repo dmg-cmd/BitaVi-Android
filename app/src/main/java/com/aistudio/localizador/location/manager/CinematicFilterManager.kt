@@ -75,8 +75,8 @@ class CinematicFilterManager(
         val calculatedSpeed = distanceMeters / timeDeltaSeconds
 
         // Transición de perfil cinemático con histéresis (Modo Vuelo Automático)
-        // Se detecta despegue si supera 150 km/h (41.67 m/s) con altitud aérea activa (>= 30m o > 100m)
-        val isAscendingFlight = calculatedSpeed > AppConstants.Location.FLIGHT_TRIGGER_SPEED_MPS &&
+        // Se detecta despegue si alcanza o supera 250 km/h (69.44 m/s) con altitud aérea activa (>= 30m o > 100m)
+        val isAscendingFlight = calculatedSpeed >= AppConstants.Location.FLIGHT_TRIGGER_SPEED_MPS &&
                 (altitudeMeters > AppConstants.Location.FLIGHT_MIN_ALTITUDE_METERS || altitudeMeters >= 30.0)
 
         if (isAscendingFlight) {

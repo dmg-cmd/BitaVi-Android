@@ -1,3 +1,19 @@
+## [2026-12-17 19:15] Escala Cromática de Velocidades hasta 100/250 km/h y Modo Vuelo desde 250 km/h (v3.3.9-RC1)
+
+### Logro
+Se amplía la escala táctica de velocidades y colores de 4 a 7 rangos para diferenciar vehículo urbano (`20–60 km/h`), ruta (`60–100 km/h`), alta velocidad (`100–250 km/h`) y vuelo (`≥ 250 km/h`), elevando el umbral de activación del Modo Vuelo Automático a `250 km/h` de forma sincronizada en trazado, leyenda, cabecera en vivo, filtro cinemático y ayuda.
+
+### Detalles Técnicos
+- **`AppConstants.kt` & `CinematicFilterManager.kt`:** Elevación de `MAX_SPEED_METERS_PER_SECOND` y `FLIGHT_TRIGGER_SPEED_MPS` a `250.0f / 3.6f` (`250 km/h`), `FLIGHT_TRIGGER_SPEED_KMH = 250.0f`, `FLIGHT_HYSTERESIS_SPEED_MPS = 200.0f / 3.6f` (`200 km/h`) y condición `calculatedSpeed >= FLIGHT_TRIGGER_SPEED_MPS`.
+- **`RouteColorUseCase.kt` & `RouteSegmenter.kt`:** Incorporación de `COLOR_HIGHWAY` (`#E65100`, `60–100 km/h`), `COLOR_HIGH_SPEED` (`#C2185B`, `100–<250 km/h`) y `COLOR_FLIGHT` (`#00838F`, `≥ 250 km/h`), junto con `colorForSpeedKmh()` reutilizado por `speedToTacticalColor()` y `toGradientRouteSegments()`.
+- **`SpeedLegendBar.kt`, `MapTopBar.kt` & `HelpDialog.kt`:** Rediseño compacto de `SpeedLegendBar` en 2 filas para los 7 rangos, sincronización del chip de tráfico e indicador cromático en `MapTopBar` con `COLOR_FLIGHT` desde `250 km/h` y actualización de `HelpDialog` (`250 km/h`).
+- **Pruebas:** Ampliación de `RouteColorUseCaseTest.kt` (+3 tests de los nuevos rangos hasta `250+ km/h`) y `CinematicFilterManagerTest.kt` (+1 test terrestre a `180 km/h` sin activar vuelo y actualización de umbrales de despegue/histéresis).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261217_1915_*`; ascenso sincronizado a `v3.3.9-RC1` (`versionCode = 36`, `versionName = "3.3.9"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt`, `README.md` y `Documentacion/GUIA_USUARIO.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (151 tests ejecutados en 32 suites, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` (58 tareas).
+
 ## [2026-12-17 18:15] Purga Automática de Fotos Huérfanas y Filtrado Estricto en Backups (v3.3.8-RC1)
 
 ### Logro

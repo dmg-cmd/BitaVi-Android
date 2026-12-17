@@ -79,7 +79,10 @@ fun List<LocationPoint>.toRouteSegments(): List<SegmentoRuta> {
  * - < 2 km/h: Rojo intenso (#D32F2F)
  * - 2-7 km/h: Verde esmeralda oscuro (#2E7D32)
  * - 7-20 km/h: Azul profundo (#1565C0)
- * - > 20 km/h: Violeta intenso (#7B1FA2)
+ * - 20-60 km/h: Violeta intenso (#7B1FA2)
+ * - 60-100 km/h: Naranja intenso (#E65100)
+ * - 100-250 km/h: Magenta profundo (#C2185B)
+ * - >= 250 km/h: Turquesa aeronáutico (#00838F)
  */
 fun List<LocationPoint>.toGradientRouteSegments(
     colorUseCase: RouteColorUseCase,
