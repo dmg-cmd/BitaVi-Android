@@ -1,5 +1,5 @@
 *.iml
-.gradle
+.gradle/
 .kotlin
 /local.properties
 /.idea/caches
@@ -9,10 +9,33 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
-/build
+/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
 .env
 debug.keystore
+app/build/
+
+# Android databases
+*.db
+*.db-shm
+*.db-wal
+localizador_database*
+
+# API keys and secrets
+google_maps_api_key.xml
+secrets.xml
+
+# Local tools and backup properties
+.opencode/
+*local.properties*
+
+# Keystores, certificados y secretos adicionales
+*.jks
+*.keystore
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3

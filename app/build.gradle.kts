@@ -3,7 +3,7 @@ plugins {
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
+  alias(libs.plugins.hilt)
 }
 
 kotlin {
@@ -11,17 +11,23 @@ kotlin {
 }
 
 android {
-  namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  namespace = "com.aistudio.localizador"
+  compileSdk = 35
 
   defaultConfig {
     applicationId = "com.aistudio.localizador.vqtspk"
     minSdk = 24
-    targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    targetSdk = 35
+    versionCode = 35
+    versionName = "3.3.8"
 
-    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    testInstrumentationRunner = "com.aistudio.localizador.HiltTestRunner"
+
+    externalNativeBuild {
+      cmake {
+        cppFlags("-Wl,-z,max-page-size=16384")
+      }
+    }
   }
 
   signingConfigs {
@@ -52,6 +58,7 @@ android {
     }
   }
   compileOptions {
+    isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
@@ -59,14 +66,29 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
-}
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      // Worker de tests dedicado: heap controlado y ejecución secuencial
+      // para evitar OutOfMemoryError con Robolectric + MockK en equipos con poca RAM libre.
+      // forkEvery=50 recicla el worker y libera ClassLoaders acumulados (ByteBuddy/Robolectric).
+      all {
+        it.maxHeapSize = "3072m"
+        it.maxParallelForks = 1
+        it.forkEvery = 50
+        it.jvmArgs(
+          "-XX:+HeapDumpOnOutOfMemoryError",
+          "-XX:MaxMetaspaceSize=512m"
+        )
+      }
+    }
+  }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
+  packaging {
+    jniLibs {
+      useLegacyPackaging = false
+    }
+  }
 }
 
 // Some unused dependencies are commented out below instead of being removed.
@@ -111,6 +133,9 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.security.crypto)
+  implementation(libs.androidx.appcompat)
+  implementation(libs.material)
+  implementation(libs.sqlcipher.android)
   
   // Librería para leer coordenadas de las fotos
   implementation("androidx.exifinterface:exifinterface:1.3.7")
@@ -127,13 +152,21 @@ dependencies {
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)
+  implementation(libs.hilt.android)
+  ksp(libs.hilt.compiler)
+  kspAndroidTest(libs.hilt.compiler)
+  implementation(libs.androidx.hilt.navigation.compose)
+  implementation(libs.androidx.work.runtime.ktx)
+  testImplementation(libs.mockk)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  androidTestImplementation(libs.hilt.android.testing)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
 }

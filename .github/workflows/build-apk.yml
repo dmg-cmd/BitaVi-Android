@@ -1,0 +1,106 @@
+name: Compilar y Publicar APK (BitaVi)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - "backup/**"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Pruebas, Compilación de APK y Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Dar permisos de ejecución a gradlew
+        run: chmod +x gradlew
+
+      - name: Obtener versión desde app/build.gradle.kts
+        id: version
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep -E '^\s*versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E '^\s*versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*=\s*([0-9]+).*/\1/')
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APK_NAME="BitaVi-${GITHUB_REF_NAME}.apk"
+          else
+            APK_NAME="BitaVi-v${VERSION_NAME}-debug.apk"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Ejecutar pruebas unitarias y compilar APK
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+
+      - name: Empaquetar APK y calcular SHA-256
+        id: package
+        shell: bash
+        run: |
+          mkdir -p dist
+          APK_SOURCE="app/build/outputs/apk/debug/app-debug.apk"
+          APK_NAME="${{ steps.version.outputs.apk_name }}"
+          cp "${APK_SOURCE}" "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          SHA256_VAL=$(cut -d' ' -f1 dist/SHA256SUMS.txt)
+          echo "sha256=${SHA256_VAL}" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar APK como artefacto de compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitaVi-APK-v${{ steps.version.outputs.version_name }}
+          path: dist/
+          retention-days: 30
+
+      - name: Generar resumen de compilación
+        shell: bash
+        run: |
+          {
+            echo "## 📦 Compilación de BitaVi v${{ steps.version.outputs.version_name }} (código ${{ steps.version.outputs.version_code }})"
+            echo ""
+            echo "- **Archivo APK:** \`${{ steps.version.outputs.apk_name }}\`"
+            echo "- **SHA-256:** \`${{ steps.package.outputs.sha256 }}\`"
+            echo "- **Descarga directa en Releases:** https://github.com/${{ github.repository }}/releases/latest"
+            echo "- **Artefactos del workflow:** descarga \`BitaVi-APK-v${{ steps.version.outputs.version_name }}\` en la parte inferior de esta ejecución."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar GitHub Release con APK descargable
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: BitaVi ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/${{ steps.version.outputs.apk_name }}
+            dist/SHA256SUMS.txt
+          body: |
+            ## 📱 Descarga e Instalación de BitaVi ${{ github.ref_name }}
+
+            - **Versión:** \`v${{ steps.version.outputs.version_name }}\` (\`versionCode = ${{ steps.version.outputs.version_code }}\`)
+            - **Archivo APK:** \`${{ steps.version.outputs.apk_name }}\`
+            - **SHA-256:** \`${{ steps.package.outputs.sha256 }}\`
+
+            ### Cómo instalar en Android
+            1. Descarga el archivo **\`.apk\`** desde la sección **Assets** de esta versión.
+            2. Ábrelo desde tu gestor de descargas o notificaciones en tu teléfono Android.
+            3. Si Android solicita permiso para **instalar aplicaciones desconocidas** desde el navegador o gestor de archivos, actívalo y confirma la instalación.
+            4. Verifica opcionalmente su integridad comparando el hash con \`SHA256SUMS.txt\`.

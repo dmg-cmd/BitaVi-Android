@@ -1,3 +1,7 @@
 <resources>
-    <string name="app_name">Localizador Pro</string>
+    <string name="app_name">BiTaVi</string>
+    <string name="drawer_title_header">BiTaVi</string>
+    <string name="drawer_subtitle_header">Bitácora Táctica de Viaje</string>
+    <string name="notification_service_title">BiTaVi activo</string>
+    <string name="notification_service_description">Monitoreando tu bitácora de viaje en segundo plano&#8230;</string>
 </resources>
