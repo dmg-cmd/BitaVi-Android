@@ -1,57 +1,104 @@
-# BitaVi — Bitácora Táctica de Rutas & IA (v3.3.7)
+# BitaVi — Bitácora Táctica de Rutas & IA (`v3.3.8`)
 
-**BitaVi** es una suite profesional de seguimiento geográfico, telemetría táctica de campo y análisis de rutas mediante Inteligencia Artificial (Llama 3.3). Desarrollada con estándares de arquitectura limpia en Jetpack Compose para Android.
+[![Compilar y Publicar APK (BitaVi)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml)
+[![Descargar último APK](https://img.shields.io/github/v/release/dmg-cmd/BitaVi-Android?include_prereleases&label=Descargar%20APK&color=2ea44f)](https://github.com/dmg-cmd/BitaVi-Android/releases/latest)
+![Android SDK](https://img.shields.io/badge/Android-SDK%2024%E2%80%9335-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10%20%7C%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+
+**BitaVi** es una aplicación Android de seguimiento geográfico, telemetría táctica en tiempo real, gestión multimedia de lugares favoritos y análisis inteligente de rutas mediante Inteligencia Artificial (**Groq / Llama 3.3**), construida con **Clean Architecture + MVVM**, **Jetpack Compose** y base de datos cifrada con **SQLCipher**.
 
 ---
 
-### 📖 Documentación para el Usuario
-Para aprender a utilizar todas las funciones, atajos y modos tácticos, consulta la **[Guía de Usuario Detallada](Documentacion/GUIA_USUARIO.md)**.
+## 📥 Descarga directa del APK
+
+> **Instalación directa sin compilar:** GitHub Actions ejecuta las pruebas unitarias, compila el APK automáticamente y lo publica para su descarga.
+
+- 🚀 **[Descargar el último APK desde GitHub Releases](https://github.com/dmg-cmd/BitaVi-Android/releases/latest)** *(recomendado: descarga el archivo `BitaVi-v*.apk` y verifica su huella con `SHA256SUMS.txt`)*
+- 🛠️ **[Ver compilaciones automáticas y artefactos recientes](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml)** *(si acabas de subir cambios sin crear un tag, entra a la última ejecución exitosa y descarga el artefacto `BitaVi-APK-v...`)*
+
+### Pasos rápidos para instalar en tu teléfono Android
+1. Descarga el archivo **`.apk`** desde **[Releases](https://github.com/dmg-cmd/BitaVi-Android/releases/latest)**.
+2. Ábrelo desde la barra de notificaciones o tu gestor de archivos.
+3. Si Android lo solicita, habilita **"Instalar apps desconocidas"** para tu navegador o gestor de archivos.
+4. Confirma la instalación y concede los permisos de **Ubicación** (y **Cámara** / **Notificaciones** cuando la app los pida).
+
+---
+
+## 📖 Documentación
+
+- 📘 **[Manual de Uso Completo (`Documentacion/GUIA_USUARIO.md`)](Documentacion/GUIA_USUARIO.md)** — Guía paso a paso de todas las pantallas, modos de rastreo, favoritos, IA y copias de seguridad.
+- 🧾 **[Historial de Cambios (`Documentacion/HISTORIAL_CAMBIOS.md`)](Documentacion/HISTORIAL_CAMBIOS.md)** — Registro técnico cronológico de versiones y correcciones.
 
 ---
 
 ## 🚀 Características Principales
 
-### 🛰️ Seguimiento y Telemetría en Tiempo Real
-*   **Ventana de Control Superior Táctica:** Presenta en vivo el Modo de Tráfico (*Caminata*, *Bicicleta*, *Vehículo*, *Vuelo*), Velocidad cinemática, Altitud GPS en metros, Distancia geodésica acumulada respecto al primer punto y Horas de funcionamiento de la sesión activa.
-*   **Atenuador de Fondo Configurable:** Regulación dinámica y persistente de la transparencia de la ventana superior (de 15% a 85%) con preajustes de acceso directo.
-*   **Modo Automático Inteligente:** Detección de desplazamientos sostenidos (>25 m) con inicio autónomo de grabación y pausa tras 15 minutos en reposo.
-*   **Modo Vuelo Continuo:** Algoritmo aeronáutico automático para registrar trayectos comerciales hasta 1200 km/h sin saltos de señal.
-*   **Mapas de Alto Rendimiento:** Integración con `osmdroid` (OpenStreetMap), fotografía satelital de alta resolución (ArcGIS) y cartografía topográfica con caché persistente offline.
+### 🛰️ Seguimiento GPS y Telemetría Táctica
+- **Ventana Superior Táctica:** muestra en vivo modo de tráfico (*Detenido*, *Caminata*, *Bicicleta*, *Vehículo*, *Vuelo*), velocidad cinemática, altitud GPS en metros, distancia geodésica al primer punto, tiempo transcurrido y atenuador de transparencia configurable (`15%–85%`).
+- **Posicionamiento Continuo Adaptativo (`v3.3.6`):** muestreo cada `2 s` con filtro cinemático, mediana adaptativa de precisión, anclaje estacionario por permanencia sostenida y corte automático de segmentos cuando existen saltos terrestres mayores a `500 m`.
+- **Modo Automático y Paradas Fijas:** inicia la grabación al detectar desplazamiento (`> 25 m`), registra paradas en Favoritos si no hay desplazamiento neto y pausa automáticamente tras `15 min` de inactividad.
+- **Modo Vuelo Automático:** soporte aeronáutico continuo hasta `1200 km/h`.
+- **Resumen para Reloj:** notificaciones periódicas configurables (`1m`, `3m`, `5m`, `10m`, `15m`) y avisos de proximidad **"Cerca de mí"**.
+- **Mapas Multifuente (`osmdroid`):** OpenStreetMap, fotografía satelital, mapa topográfico y modo **Mapas Offline**.
 
-### ⭐ Favoritos y Recorridos Estructurados
-*   **Contraer y Expandir Todo:** Controles tácticos de un solo toque en Favoritos y Rutas para plegar y desplegar carpetas, países y fechas completas.
-*   **Organización Geográfica:** Clasificación automática de favoritos por País y Ciudad con visor fotográfico en alta definición.
-*   **Selección Múltiple en Historial:** Pulsación prolongada para exportar o depurar múltiples rutas por lote.
-*   **Importación y Exportación:** Soporte estándar para archivos **GPX**, **CSV** (Excel) y paquetes completos **ZIP** de BitaVi.
+### ⭐ Favoritos, Fotos y Geocodificación Wi-Fi
+- **Ordenación Configurable (`v3.3.7`):** vista predeterminada *Más recientes primero*, orden cronológico inverso o agrupación por **País y Ciudad** (*recientes* o *A–Z*), con botones de *Contraer/Expandir todo*.
+- **Captura Multimedia con EXIF:** asocia fotografías desde cámara o galería extrayendo coordenadas GPS y fecha directamente de los metadatos EXIF.
+- **Geocodificación Automática Exclusiva por Wi-Fi (`v3.3.5`):** resuelve direcciones, ciudades y países pendientes en segundo plano mediante `WorkManager` únicamente con red Wi-Fi activa, bloqueando el uso de datos móviles.
 
-### 🧠 Inteligencia Artificial (Llama 3.3)
-*   **Análisis Táctico Groq:** Diagnóstico exhaustivo de rendimiento físico, velocidades, aceleraciones y perfil de elevación mediante IA.
-*   **Geocodificación WiFi Automática:** Resolución de direcciones pendientes en segundo plano al conectarse a redes Wi-Fi.
+### 📜 Historial, Experiencia e IA
+- **Historial Agrupado por Días:** selección múltiple para exportar o depurar rutas por lote, análisis de tramos y **Mapa de Experiencia** con perfil altimétrico/velocidad y visor fotográfico.
+- **Exportación e Importación:** compatibilidad con **GPX**, **CSV** y paquetes completos **ZIP** de BitaVi.
+- **Análisis Táctico con IA (Groq — Llama 3.3):** diagnóstico de velocidades, elevación y desempeño físico.
 
-### 🛡️ Seguridad y Cifrado
-*   **Android Keystore:** Llaves criptográficas protegidas por hardware con cifrado AES-GCM.
-*   **Protección Biométrica:** Verificación por huella dactilar o reconocimiento facial para acceso a configuraciones críticas y purgas de datos.
-*   **Copias de Seguridad Cifradas:** Respaldos ZIP completos de bases de datos Room y fotografías para almacenamiento local o en la nube.
+### 🛡️ Seguridad y Copias de Seguridad Limpias (`v3.3.8`)
+- **Base de Datos Cifrada:** almacenamiento local en Room protegido con **SQLCipher** y claves en **Android Keystore**, más bloqueo opcional por **Protección Biométrica**.
+- **Backups ZIP Depurados (`v3.3.8`):** al preparar o restaurar un respaldo, BitaVi purga automáticamente las fotos huérfanas y empaqueta **únicamente** las imágenes que siguen referenciadas en tus rutas o favoritos vigentes, evitando que reaparezcan fotos borradas en copias de días posteriores.
 
 ---
 
 ## 🛠️ Stack Tecnológico
-*   **Lenguaje:** Kotlin 2.4.0 (K2 Compiler)
-*   **UI:** Jetpack Compose con Material Design 3
-*   **Arquitectura:** Clean Architecture + MVVM + StateFlow + Kotlin Coroutines + Hilt DI
-*   **Persistencia:** Room Database con migraciones automatizadas y EncryptedSharedPreferences
-*   **Red:** Retrofit 2 + OkHttp + API Groq (Llama 3.3) + Nominatim OpenStreetMap
-*   **Mapas:** osmdroid 6.1.18
+
+| Componente | Tecnología |
+| :--- | :--- |
+| **Lenguaje y UI** | Kotlin `2.2.10`, Jetpack Compose (BOM `2026.06.00`), Material 3 |
+| **Arquitectura** | Clean Architecture + MVVM, Coroutines & StateFlow, Hilt `2.59` |
+| **Persistencia y Cifrado** | Room `2.7.0`, SQLCipher `4.16.0`, Security Crypto, Biometric |
+| **Tareas en Segundo Plano** | WorkManager `2.10.0`, Foreground Service de ubicación |
+| **Mapas y Gráficos** | `osmdroid` `6.1.20`, MPAndroidChart `v3.1.0`, Coil `2.7.0` |
+| **Red e IA** | Retrofit `2.12.0`, Moshi `1.15.2`, API Groq (Llama 3.3), Nominatim |
+| **Pruebas** | JUnit 4, MockK `1.13.8`, Robolectric `4.16.1`, Roborazzi `1.59.0` |
 
 ---
 
-## ⚙️ Configuración y Compilación
-1. Android Studio Ladybug o superior con JVM Toolchain 17.
-2. Android SDK 35 (mínimo SDK 24).
-3. Clave API de Groq configurada mediante variables de entorno o desde el menú de la aplicación.
+## ⚙️ Compilación y Publicación Automática (CI/CD)
+
+### Compilación local
+Requisitos: **JDK 17** y **Android SDK 35** (`minSdk = 24`, `targetSdk = 35`).
+
+```bash
+# Ejecutar todas las pruebas unitarias
+./gradlew testDebugUnitTest
+
+# Compilar el APK debug
+./gradlew assembleDebug
+
+# Instalar directamente en un dispositivo conectado por ADB
+./gradlew installDebug
+```
+
+> **Nota sobre API Key:** configura tu clave de Groq desde el menú lateral dentro de la app (*Configuración de IA (Groq)*). Nunca subas archivos `.env`, `local.properties`, bases de datos locales ni archivos `.jks`/`.keystore` al repositorio.
+
+### Flujo automático en GitHub Actions
+El workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) se encarga de:
+1. Ejecutar `./gradlew testDebugUnitTest assembleDebug` en cada `push` a `main`, `master`, `backup/**` o cualquier tag `v*`.
+2. Subir el APK como artefacto descargable (`BitaVi-APK-v<versión>`) junto con `SHA256SUMS.txt`.
+3. Publicar automáticamente una **GitHub Release** con descarga directa del `.apk` al etiquetar una versión (`git tag -a vX.Y.Z-RC1 -m "..." && git push origin vX.Y.Z-RC1`).
 
 ---
 
 ## ☕ Apoya el proyecto
-**BitaVi** es software libre y gratuito. Si la app te resultó útil, puedes invitarme un café de forma voluntaria:
+
+**BitaVi** es software libre y gratuito. Si la aplicación te resultó útil, puedes apoyar su desarrollo de forma voluntaria:
+
 * 👉 **[Invítame un café en Ko-fi](https://ko-fi.com/dmg1552)**

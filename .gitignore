@@ -31,3 +31,11 @@ secrets.xml
 # Local tools and backup properties
 .opencode/
 *local.properties*
+
+# Keystores, certificados y secretos adicionales
+*.jks
+*.keystore
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
