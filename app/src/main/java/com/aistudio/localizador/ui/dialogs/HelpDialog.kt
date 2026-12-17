@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -61,6 +62,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.localizador.ui.components.SPEED_COLOR_LEGEND_ENTRIES
+import com.aistudio.localizador.ui.components.SpeedColorLegendEntry
 import com.aistudio.localizador.ui.theme.IconCompartir
 import com.aistudio.localizador.ui.theme.IconExportar
 import com.aistudio.localizador.ui.theme.IconFavorito
@@ -80,7 +83,8 @@ private data class HelpItemData(
     val shortcutBadge: String?,
     val description: String,
     val category: HelpCategory,
-    val tintColor: Color
+    val tintColor: Color,
+    val colorLegend: List<SpeedColorLegendEntry> = emptyList()
 )
 
 @Composable
@@ -179,6 +183,15 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 description = "Opera con los mapas almacenados en memoria caché para navegar sin cobertura celular y sin consumo de datos.",
                 category = HelpCategory.MAP,
                 tintColor = Color(0xFF90A4AE)
+            ),
+            HelpItemData(
+                icon = Icons.Default.Speed,
+                title = "Colores de Velocidad (Km/h)",
+                shortcutBadge = "LEYENDA",
+                description = "Cada color del trazado en el mapa e indicador superior representa un rango de velocidad:",
+                category = HelpCategory.MAP,
+                tintColor = Color(0xFF00B8D4),
+                colorLegend = SPEED_COLOR_LEGEND_ENTRIES
             ),
 
             // --- FAVORITOS Y RUTAS ---
@@ -396,6 +409,37 @@ private fun HelpItemCard(item: HelpItemData) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
                 )
+
+                if (item.colorLegend.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        item.colorLegend.forEach { entry ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(Color(entry.colorInt), CircleShape)
+                                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                )
+                                Text(
+                                    text = "${entry.rangeLabel} Km/h",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.width(72.dp)
+                                )
+                                Text(
+                                    text = entry.meaning,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

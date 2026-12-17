@@ -1,6 +1,6 @@
 # 📱 Manual de Uso — BitaVi (Bitácora Táctica de Rutas)
 
-**Versión documentada:** `v3.4.0-RC1`
+**Versión documentada:** `v3.4.1-RC1`
 
 Bienvenido a **BitaVi**, tu bitácora táctica para grabar recorridos GPS, administrar puntos de interés con fotografías, consultar telemetría en tiempo real, analizar rutas con Inteligencia Artificial y respaldar toda tu información de forma segura.
 
@@ -62,7 +62,7 @@ En la parte superior verás una tarjeta translúcida con tus métricas actuales:
 ### Grabación manual de una ruta
 1. Pulsa el botón de iniciar grabación (`+` / **Grabar**) en el mapa.
 2. Escribe un nombre para la ruta o conserva el nombre sugerido automáticamente con fecha y hora.
-3. Confirma para comenzar. La traza se dibujará en tiempo real coloreada según tu velocidad por tramos en **7 rangos de color** (mostrados en el cartel **"Velocidad en Km/h"**):
+3. Confirma para comenzar. La traza se dibujará en tiempo real coloreada según tu velocidad por tramos en **7 rangos de color** (mostrados en el cartel **"Velocidad en Km/h"**; puedes tocar el cartel o abrir **Ayuda** para ver qué significa cada color):
    - **Rojo vivo (`< 2 km/h`):** Detenido / Paso muy lento.
    - **Verde esmeralda vivo (`2–7 km/h`):** Caminata.
    - **Azul brillante (`7–20 km/h`):** Bicicleta / Urbano lento.
@@ -171,4 +171,4 @@ Desde el menú lateral izquierdo dispones de tres herramientas de respaldo y lim
   Verifica en los ajustes de Android que BitaVi tenga el permiso de ubicación en **"Permitir todo el tiempo"** y sin restricciones de ahorro de batería.
 
 ---
-*BitaVi — Manual de Usuario oficial para `v3.4.0-RC1`*
+*BitaVi — Manual de Usuario oficial para `v3.4.1-RC1`*

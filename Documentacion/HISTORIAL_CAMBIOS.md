@@ -1,3 +1,17 @@
+## [2026-12-17 20:20] Cartel "Velocidad en Km/h" Centrado y Ayuda del Significado de Colores (v3.4.1-RC1)
+
+### Logro
+Se centra el cartel `SpeedLegendBar` evitando la agrupación hacia la izquierda, y se incorpora ayuda visual directa con el significado de cada color tanto al tocar el cartel como en la guía general (`HelpDialog`).
+
+### Detalles Técnicos
+- **`SpeedLegendBar.kt`:** Definición de `SpeedColorLegendEntry` y `SPEED_COLOR_LEGEND_ENTRIES` como fuente única de verdad de los 7 rangos y sus significados. Encabezado `"Velocidad en Km/h"` centrado con icono informativo, 2 filas centradas mediante `Arrangement.SpaceEvenly` (4 ítems + 3 ítems) sin agruparse a la izquierda y diálogo modal al pulsar sobre el cartel.
+- **`HelpDialog.kt`:** Extensión de `HelpItemData` con `colorLegend` y nueva tarjeta `"Colores de Velocidad (Km/h)"` en *Mapa y GPS* reutilizando `SPEED_COLOR_LEGEND_ENTRIES`.
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261217_2020_*`; ascenso sincronizado a `v3.4.1-RC1` (`versionCode = 38`, `versionName = "3.4.1"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt`, `README.md` y `Documentacion/GUIA_USUARIO.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (151 tests ejecutados en 32 suites, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` (58 tareas).
+
 ## [2026-12-17 19:30] Cartel "Velocidad en Km/h" Unificado y Puntos Grandes de Alto Contraste (v3.4.0-RC1)
 
 ### Logro
