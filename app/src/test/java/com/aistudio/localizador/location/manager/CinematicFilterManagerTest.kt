@@ -99,7 +99,7 @@ class CinematicFilterManagerTest {
     }
 
     @Test
-    fun `superando 150 kmh con altitud mayor a 100m debe activar perfil FLIGHT y aceptar puntos de jet`() {
+    fun `superando 250 kmh con altitud mayor a 100m debe activar perfil FLIGHT y aceptar puntos de jet`() {
         val latBase = -34.6037
         val lonBase = -58.3816
 
@@ -142,7 +142,7 @@ class CinematicFilterManagerTest {
     }
 
     @Test
-    fun `al descender bajo 120 kmh y 100m el perfil vuelve a TERRESTRIAL y vuelve a filtrar velocidades de jet`() {
+    fun `al descender bajo 200 kmh y 100m el perfil vuelve a TERRESTRIAL y vuelve a filtrar velocidades de jet`() {
         val latBase = -34.6037
         val lonBase = -58.3816
 
@@ -199,14 +199,14 @@ class CinematicFilterManagerTest {
 
         filterManager.seedReferencePoint(latBase, lonBase, timestamp = 1000L)
 
-        // Punto de despegue: 120m en 2s = 60 m/s (~216 km/h) con ascenso a 45m de altitud
-        val latDespegue = latBase + (120.0 / 111195.0)
+        // Punto de despegue: 150m en 2s = 75 m/s (270 km/h) con ascenso a 45m de altitud
+        val latDespegue = latBase + (150.0 / 111195.0)
         val esValido = filterManager.evaluateAndProcess(
             lat = latDespegue,
             lon = lonBase,
             accuracy = 50f,
             timestamp = 3000L,
-            speed = 60f,
+            speed = 75f,
             altitudeMeters = 45.0
         )
 
@@ -221,13 +221,13 @@ class CinematicFilterManagerTest {
 
         filterManager.seedReferencePoint(latBase, lonBase, timestamp = 1000L)
 
-        // Primer punto a 55 m/s (~200 km/h) a 35m altitud
-        val lat1 = latBase + (110.0 / 111195.0)
-        filterManager.evaluateAndProcess(lat1, lonBase, 50f, 3000L, 55f, altitudeMeters = 35.0)
+        // Primer punto a 72.5 m/s (~261 km/h) a 35m altitud
+        val lat1 = latBase + (145.0 / 111195.0)
+        filterManager.evaluateAndProcess(lat1, lonBase, 50f, 3000L, 72.5f, altitudeMeters = 35.0)
 
-        // Segundo punto continuo de aceleración a 70 m/s (~250 km/h) a 80m altitud
-        val lat2 = lat1 + (140.0 / 111195.0)
-        val esValido = filterManager.evaluateAndProcess(lat2, lonBase, 50f, 5000L, 70f, altitudeMeters = 80.0)
+        // Segundo punto continuo de aceleración a 85 m/s (~306 km/h) a 80m altitud
+        val lat2 = lat1 + (170.0 / 111195.0)
+        val esValido = filterManager.evaluateAndProcess(lat2, lonBase, 50f, 5000L, 85f, altitudeMeters = 80.0)
 
         assertTrue("El desbloqueo cinemático debe aceptar el segundo punto en ascenso", esValido)
         assertEquals("El perfil debe consolidarse en FLIGHT", KineticProfile.FLIGHT, filterManager.getCurrentProfile())
@@ -301,5 +301,26 @@ class CinematicFilterManagerTest {
             "Una vez que la mediana móvil sube a 24m debe aceptar lecturas de 32m",
             adaptiveFilter.isAccuracyPlausible(32f, tsAdapt, isFlight = false)
         )
+    }
+
+    @Test
+    fun `velocidad de autopista o tren de 180 kmh a nivel de tierra se acepta en TERRESTRIAL sin activar FLIGHT`() {
+        val latBase = -34.6037
+        val lonBase = -58.3816
+        filterManager.seedReferencePoint(latBase, lonBase, timestamp = 1000L, altitudeMeters = 10.0)
+
+        // 100m en 2s = 50 m/s (180 km/h) a nivel de tierra (10m)
+        val latAltaVelocidad = latBase + (100.0 / 111195.0)
+        val aceptado = filterManager.evaluateAndProcess(
+            lat = latAltaVelocidad,
+            lon = lonBase,
+            accuracy = 12f,
+            timestamp = 3000L,
+            speed = 50f,
+            altitudeMeters = 10.0
+        )
+
+        assertTrue("Una velocidad terrestre de 180 km/h debe aceptarse dentro del nuevo límite de 250 km/h", aceptado)
+        assertEquals("A 180 km/h y 10m de altitud debe permanecer en perfil TERRESTRIAL", KineticProfile.TERRESTRIAL, filterManager.getCurrentProfile())
     }
 }

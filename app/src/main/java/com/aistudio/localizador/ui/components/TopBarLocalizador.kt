@@ -97,7 +97,7 @@ fun TopBarLocalizador(
                     }
 
                     Text(
-                        text = "Infraestructura Suite — v3.3.8-RC1",
+                        text = "Infraestructura Suite — v3.3.9-RC1",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.65f),
                         modifier = Modifier.padding(top = 1.dp)

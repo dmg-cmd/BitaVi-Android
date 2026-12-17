@@ -168,7 +168,7 @@ fun HelpDialog(onDismiss: () -> Unit) {
                 icon = Icons.Default.AirplanemodeActive,
                 title = "Modo Vuelo Continuo",
                 shortcutBadge = "AERODINÁMICO",
-                description = "Al superar 150 km/h y 30 m de ascenso, el sistema graba sin cortes de señal hasta 1200 km/h evitando líneas discontinuas.",
+                description = "Al superar 250 km/h y 30 m de ascenso, el sistema graba sin cortes de señal hasta 1200 km/h evitando líneas discontinuas.",
                 category = HelpCategory.MAP,
                 tintColor = Color(0xFFBA68C8)
             ),

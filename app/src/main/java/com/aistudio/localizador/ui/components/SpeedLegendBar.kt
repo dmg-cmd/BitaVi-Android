@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aistudio.localizador.domain.usecase.RouteColorUseCase
 
 /**
@@ -30,18 +32,32 @@ fun SpeedLegendBar(
     modifier: Modifier = Modifier,
     containerColor: Color = Color(0xFF1C1B1F).copy(alpha = 0.78f)
 ) {
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(containerColor, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_STOPPED_SLOW), etiqueta = "<2 km/h")
-        ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_WALKING), etiqueta = "2-7 km/h")
-        ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_BIKING), etiqueta = "7-20 km/h")
-        ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_DRIVING), etiqueta = ">20 km/h")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_STOPPED_SLOW), etiqueta = "<2")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_WALKING), etiqueta = "2-7")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_BIKING), etiqueta = "7-20")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_DRIVING), etiqueta = "20-60 km/h")
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_HIGHWAY), etiqueta = "60-100")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_HIGH_SPEED), etiqueta = "100-250")
+            ReferenciaVelocidadItem(color = Color(RouteColorUseCase.COLOR_FLIGHT), etiqueta = "✈ 250+ km/h")
+        }
     }
 }
 
@@ -60,9 +76,10 @@ private fun ReferenciaVelocidadItem(
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = etiqueta,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.92f)
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1
         )
     }
 }

@@ -101,8 +101,33 @@ class RouteColorUseCaseTest {
     }
 
     @Test
-    fun `speedToTacticalColor en rango vehiculo mayor a 20 kmh debe devolver violeta intenso`() {
+    fun `speedToTacticalColor en rango vehiculo urbano 20 a 60 kmh debe devolver violeta intenso`() {
         val color = useCase.speedToTacticalColor(10.0f) // 36.0 km/h
         assertEquals(RouteColorUseCase.COLOR_DRIVING, color)
+        assertEquals(RouteColorUseCase.COLOR_DRIVING, RouteColorUseCase.colorForSpeedKmh(60.0f))
+    }
+
+    @Test
+    fun `speedToTacticalColor en rango ruta 60 a 100 kmh debe devolver naranja intenso`() {
+        val color90 = useCase.speedToTacticalColor(25.0f) // 90.0 km/h
+        val color100 = RouteColorUseCase.colorForSpeedKmh(100.0f)
+        assertEquals(RouteColorUseCase.COLOR_HIGHWAY, color90)
+        assertEquals(RouteColorUseCase.COLOR_HIGHWAY, color100)
+    }
+
+    @Test
+    fun `speedToTacticalColor en rango alta velocidad 100 a 250 kmh debe devolver magenta profundo`() {
+        val color144 = useCase.speedToTacticalColor(40.0f) // 144.0 km/h
+        val color248 = useCase.speedToTacticalColor(69.0f) // 248.4 km/h
+        assertEquals(RouteColorUseCase.COLOR_HIGH_SPEED, color144)
+        assertEquals(RouteColorUseCase.COLOR_HIGH_SPEED, color248)
+    }
+
+    @Test
+    fun `speedToTacticalColor desde 250 kmh debe devolver turquesa vuelo`() {
+        val color250 = useCase.speedToTacticalColor(250.0f / 3.6f)
+        val color288 = useCase.speedToTacticalColor(80.0f) // 288.0 km/h
+        assertEquals(RouteColorUseCase.COLOR_FLIGHT, color250)
+        assertEquals(RouteColorUseCase.COLOR_FLIGHT, color288)
     }
 }

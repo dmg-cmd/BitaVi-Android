@@ -7,12 +7,13 @@ object AppConstants {
     object Location {
         const val MAX_GPS_ACCURACY_METERS = 20.0f
         const val MAX_POCKET_ACCURACY_METERS = 50f
-        const val MAX_SPEED_METERS_PER_SECOND = 45.0f
+        const val MAX_SPEED_METERS_PER_SECOND = 250.0f / 3.6f
         const val MAX_SPEED_THRESHOLD_MPS = MAX_SPEED_METERS_PER_SECOND
         const val TERRESTRIAL_MAX_ACCURACY_METERS = MAX_POCKET_ACCURACY_METERS
         const val FLIGHT_MAX_SPEED_MPS = 333.33f
-        const val FLIGHT_TRIGGER_SPEED_MPS = 41.67f
-        const val FLIGHT_HYSTERESIS_SPEED_MPS = 33.33f
+        const val FLIGHT_TRIGGER_SPEED_KMH = 250.0f
+        const val FLIGHT_TRIGGER_SPEED_MPS = 250.0f / 3.6f
+        const val FLIGHT_HYSTERESIS_SPEED_MPS = 200.0f / 3.6f
         const val FLIGHT_MIN_ALTITUDE_METERS = 100.0
         const val FLIGHT_MAX_ACCURACY_METERS = 80.0f
         const val MIN_TIME_DELTA_MILLIS = 3000L
