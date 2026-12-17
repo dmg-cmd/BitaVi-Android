@@ -58,7 +58,11 @@ class AutoTrackingManager @Inject constructor() {
                 calculateDistanceMeters(stopLoc.latitude, stopLoc.longitude, location.latitude, location.longitude)
             } ?: 0.0
 
-            val isDistanceTriggered = distanceFromStop >= AppConstants.Location.MOVEMENT_TRIGGER_THRESHOLD_METERS &&
+            val requiredDistance = maxOf(
+                AppConstants.Location.MOVEMENT_TRIGGER_THRESHOLD_METERS.toDouble(),
+                location.accuracy.toDouble() * AppConstants.Location.AUTO_START_ACCURACY_MULTIPLIER
+            )
+            val isDistanceTriggered = distanceFromStop >= requiredDistance &&
                     location.accuracy <= AppConstants.Location.TOLERANT_GPS_ACCURACY_METERS
 
             if (isDistanceTriggered) {

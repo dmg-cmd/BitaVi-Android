@@ -1,3 +1,19 @@
+## [2026-12-17 20:30] Prevención de Rutas en Reposo y Conservación Intacta de Puntos Existentes (v3.4.2-RC1)
+
+### Logro
+Se evita la creación y guardado de rutas fantasma cuando el dispositivo permanece en reposo en un mismo punto (incluso con deriva GPS), dejando únicamente el punto de parada, y si ya existe un punto guardado en ese lugar (`<= 60 m`) se conserva intacto sin agregar ni modificar nada.
+
+### Detalles Técnicos
+- **`AppConstants.kt`:** Incorporación de `STATIONARY_ROUTE_MAX_RADIUS_METERS = 50.0`, `STOP_FAVORITE_DEDUP_RADIUS_METERS = 60.0` y `AUTO_START_ACCURACY_MULTIPLIER = 1.5`.
+- **`RouteRepository.kt`:** En `stopActiveRoute()` se verifica ausencia de marcadores manuales junto con desplazamiento radial máximo `< 50 m` (mediante `haversineMeters()` puro) o `distanceMeters < 25 m`, purgando la ruta estacionaria y devolviendo `false`. En `recordOrAccumulateStopFavorite()`, si ya existe un favorito dentro de `60 m`, retorna el registro existente intacto sin insertar ni actualizar.
+- **`AutoTrackingManager.kt`, `LocationPersistenceDelegate.kt` & `LocationService.kt`:** Exigencia de desplazamiento `>= max(25 m, accuracy * 1.5)` antes de arrancar por alejamiento; `handleAutoStartFromTransition()` pasa a modo pasivo para verificar desplazamiento real antes de abrir ruta; `rotateDailyRoute()` no abre ruta nueva en reposo; y las notificaciones al reloj solo se envían cuando `stopActiveRoute()` devuelve `true`.
+- **Pruebas:** Creación de `RouteRepositoryStopLogicTest.kt` (5 tests) y ampliación de `AutoTrackingManagerTest.kt` (+1 test de deriva GPS bajo margen de precisión).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261217_2030_*`; ascenso sincronizado a `v3.4.2-RC1` (`versionCode = 39`, `versionName = "3.4.2"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt`, `README.md` y `Documentacion/GUIA_USUARIO.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (157 tests ejecutados en 33 suites, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` (58 tareas).
+
 ## [2026-12-17 20:20] Cartel "Velocidad en Km/h" Centrado y Ayuda del Significado de Colores (v3.4.1-RC1)
 
 ### Logro
