@@ -11,6 +11,7 @@ import com.aistudio.localizador.data.model.LocationPoint
 import com.aistudio.localizador.data.model.Route
 import com.aistudio.localizador.data.repository.RouteRepository
 import com.aistudio.localizador.data.model.SavedLocation
+import com.aistudio.localizador.domain.usecase.PurgeOrphanPhotosUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -27,8 +28,16 @@ import java.util.zip.ZipOutputStream
 class BackupUseCase(
     private val context: Context,
     private val repository: RouteRepository,
-    private val geocoderUseCase: GeocoderUseCase
+    private val geocoderUseCase: GeocoderUseCase,
+    private val purgeOrphanPhotosUseCase: PurgeOrphanPhotosUseCase = PurgeOrphanPhotosUseCase(context, repository)
 ) {
+
+    private fun extractImageFilename(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        val cleaned = path.substringBefore('?').substringBefore('#')
+        val name = cleaned.substringAfterLast('/').substringAfterLast('\\')
+        return name.takeIf { it.isNotBlank() && !it.contains("..") }
+    }
 
     sealed class RestoreDecision {
         data class ProcessZip(val uri: Uri) : RestoreDecision()
@@ -55,14 +64,19 @@ class BackupUseCase(
 
     suspend fun prepareBackup(): File? = withContext(Dispatchers.IO) {
         try {
-            val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            purgeOrphanPhotosUseCase.execute()
+
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val backupFile = File(context.cacheDir, "backup_$timestamp.zip")
             val buffer = ByteArray(4096)
+            val referencedImageNames = mutableSetOf<String>()
+
             ZipOutputStream(FileOutputStream(backupFile)).use { zos ->
                 val favs = repository.allSavedLocations.first()
                 if (favs.isNotEmpty()) {
                     zos.putNextEntry(ZipEntry("favoritos.txt"))
                     val content = favs.joinToString("\n") { f ->
+                        extractImageFilename(f.photoPath)?.let { referencedImageNames.add(it) }
                         "${f.name}|${f.address}|${f.latitude}|${f.longitude}|${f.comment}|${f.author}|${f.photoPath ?: ""}|${f.phoneNumber}|${f.email}|${f.isContact}|${f.color}|${f.country}|${f.city}|${f.timestamp}"
                     }
                     zos.write(content.toByteArray())
@@ -88,6 +102,7 @@ class BackupUseCase(
                         }
                         val wps = repository.getWaypointsSync(route.id)
                         for (w in wps) {
+                            extractImageFilename(w.photoPath)?.let { referencedImageNames.add(it) }
                             allWaypoints.add("${w.routeId}|${w.name}|${w.description}|${w.latitude}|${w.longitude}|${w.photoPath ?: ""}|${w.author}|${w.color}")
                         }
                     }
@@ -106,8 +121,9 @@ class BackupUseCase(
 
                 val imageDir = File(context.filesDir, "images")
                 if (imageDir.exists()) {
-                    imageDir.listFiles()?.forEach { file ->
-                        if (file.isFile) {
+                    for (fileName in referencedImageNames.sorted()) {
+                        val file = File(imageDir, fileName)
+                        if (file.exists() && file.isFile) {
                             zos.putNextEntry(ZipEntry("images/${file.name}"))
                             file.inputStream().use { inputStream ->
                                 var bytesRead: Int
@@ -140,6 +156,7 @@ class BackupUseCase(
                     if (!imageDir.exists()) imageDir.mkdirs()
                     val buffer = ByteArray(4096)
 
+                    val pendingFavoriteLines = mutableListOf<String>()
                     val pendingRouteLines = mutableListOf<String>()
                     val pendingPointLines = mutableListOf<String>()
                     val pendingWaypointLines = mutableListOf<String>()
@@ -162,64 +179,9 @@ class BackupUseCase(
                                 }
                             }
                             name == "mis_favoritos.txt" || name == "favoritos.txt" -> {
-                                val lines = zis.readBytes().decodeToString().split("\n")
-                                val parsed = lines.filter { it.isNotBlank() }.mapNotNull { line ->
-                                    val p = line.split("|")
-                                    if (p.size < 4) return@mapNotNull null
-                                    val nameVal = p[0]
-                                    val addressVal = p[1]
-                                    val lat = p[2].toDoubleOrNull() ?: return@mapNotNull null
-                                    val lon = p[3].toDoubleOrNull() ?: return@mapNotNull null
-                                    val commentVal = if (p.size > 4) p[4] else ""
-                                    val authorVal = if (p.size > 5) p[5] else ""
-                                    val originalPhotoPath = if (p.size > 6 && p[6].isNotBlank()) p[6] else null
-                                    var photoPathVal = originalPhotoPath
-
-                                    if (originalPhotoPath != null) {
-                                        val fileName = originalPhotoPath.substringAfterLast("/")
-                                        val file = File(context.filesDir, "images/$fileName")
-                                        if (file.exists()) {
-                                            photoPathVal = FileProvider.getUriForFile(
-                                                context,
-                                                "${context.packageName}.fileprovider",
-                                                file
-                                            ).toString()
-                                        }
-                                    }
-                                    val phoneNumberVal = if (p.size > 7) p[7] else ""
-                                    val emailVal = if (p.size > 8) p[8] else ""
-                                    val isContactVal = if (p.size > 9) p[9].toBoolean() else false
-                                    val colorVal = if (p.size > 10) p[10] else "#FFD700"
-
-                                    val details = geocoderUseCase.fetchLocationDetails(lat, lon)
-                                    val countryVal = if (p.size > 11) p[11] else details.second
-                                    val cityVal = if (p.size > 12) p[12] else details.third
-                                    val timestampVal = if (p.size > 13) p[13].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
-
-                                    SavedLocation(
-                                        name = nameVal,
-                                        address = addressVal,
-                                        latitude = lat,
-                                        longitude = lon,
-                                        comment = commentVal,
-                                        author = authorVal,
-                                        photoPath = photoPathVal,
-                                        phoneNumber = phoneNumberVal,
-                                        email = emailVal,
-                                        isContact = isContactVal,
-                                        country = countryVal,
-                                        city = cityVal,
-                                        color = colorVal,
-                                        timestamp = timestampVal
-                                    )
-                                }
-
-                                parsed
-                                    .distinctBy { "${it.name}_${it.latitude}_${it.longitude}" }
-                                    .forEach { repository.insertIfNew(it) }
-
-                                repository.deleteDuplicateFavorites()
-                                repository.cleanOrphanedRelations()
+                                pendingFavoriteLines.addAll(
+                                    zis.readBytes().decodeToString().split("\n").filter { it.isNotBlank() }
+                                )
                             }
                             name == "rutas.txt" -> {
                                 pendingRouteLines.addAll(
@@ -237,8 +199,8 @@ class BackupUseCase(
                                 )
                             }
                             (name.startsWith("fotos/") || name.startsWith("images/")) -> {
-                                val fileName = name.substringAfterLast("/")
-                                if (fileName.isNotEmpty()) {
+                                val fileName = extractImageFilename(name)
+                                if (fileName != null) {
                                     File(imageDir, fileName).outputStream().use { os ->
                                         var bytesRead: Int
                                         while (zis.read(buffer).also { bytesRead = it } != -1) {
@@ -250,6 +212,66 @@ class BackupUseCase(
                         }
                         zis.closeEntry()
                         entry = zis.nextEntry
+                    }
+
+                    if (pendingFavoriteLines.isNotEmpty()) {
+                        val parsed = pendingFavoriteLines.mapNotNull { line ->
+                            val p = line.split("|")
+                            if (p.size < 4) return@mapNotNull null
+                            val nameVal = p[0]
+                            val addressVal = p[1]
+                            val lat = p[2].toDoubleOrNull() ?: return@mapNotNull null
+                            val lon = p[3].toDoubleOrNull() ?: return@mapNotNull null
+                            val commentVal = if (p.size > 4) p[4] else ""
+                            val authorVal = if (p.size > 5) p[5] else ""
+                            val originalPhotoPath = if (p.size > 6 && p[6].isNotBlank()) p[6] else null
+                            var photoPathVal = originalPhotoPath
+
+                            if (originalPhotoPath != null) {
+                                val fileName = extractImageFilename(originalPhotoPath)
+                                val file = fileName?.let { File(imageDir, it) }
+                                if (file != null && file.exists()) {
+                                    photoPathVal = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file
+                                    ).toString()
+                                }
+                            }
+                            val phoneNumberVal = if (p.size > 7) p[7] else ""
+                            val emailVal = if (p.size > 8) p[8] else ""
+                            val isContactVal = if (p.size > 9) p[9].toBoolean() else false
+                            val colorVal = if (p.size > 10) p[10] else "#FFD700"
+
+                            val details = geocoderUseCase.fetchLocationDetails(lat, lon)
+                            val countryVal = if (p.size > 11) p[11] else details.second
+                            val cityVal = if (p.size > 12) p[12] else details.third
+                            val timestampVal = if (p.size > 13) p[13].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
+
+                            SavedLocation(
+                                name = nameVal,
+                                address = addressVal,
+                                latitude = lat,
+                                longitude = lon,
+                                comment = commentVal,
+                                author = authorVal,
+                                photoPath = photoPathVal,
+                                phoneNumber = phoneNumberVal,
+                                email = emailVal,
+                                isContact = isContactVal,
+                                country = countryVal,
+                                city = cityVal,
+                                color = colorVal,
+                                timestamp = timestampVal
+                            )
+                        }
+
+                        parsed
+                            .distinctBy { "${it.name}_${it.latitude}_${it.longitude}" }
+                            .forEach { repository.insertIfNew(it) }
+
+                        repository.deleteDuplicateFavorites()
+                        repository.cleanOrphanedRelations()
                     }
 
                     if (pendingRouteLines.isNotEmpty()) {
@@ -318,7 +340,22 @@ class BackupUseCase(
                                     val wpDesc = if (p.size > 2) p[2] else ""
                                     val wpLat = p[3].toDoubleOrNull() ?: continue
                                     val wpLon = p[4].toDoubleOrNull() ?: continue
-                                    val wpPhoto = if (p.size > 5 && p[5].isNotBlank()) p[5] else null
+                                    val rawWpPhoto = if (p.size > 5 && p[5].isNotBlank()) p[5] else null
+                                    val wpPhoto = if (rawWpPhoto != null) {
+                                        val fileName = extractImageFilename(rawWpPhoto)
+                                        val file = fileName?.let { File(imageDir, it) }
+                                        if (file != null && file.exists()) {
+                                            FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                file
+                                            ).toString()
+                                        } else {
+                                            rawWpPhoto
+                                        }
+                                    } else {
+                                        null
+                                    }
                                     val wpAuthor = if (p.size > 6) p[6] else ""
                                     val wpColor = if (p.size > 7) p[7] else "#00FF00"
 
@@ -336,6 +373,8 @@ class BackupUseCase(
                             }
                         }
                     }
+
+                    purgeOrphanPhotosUseCase.execute()
                 }
             }
             true

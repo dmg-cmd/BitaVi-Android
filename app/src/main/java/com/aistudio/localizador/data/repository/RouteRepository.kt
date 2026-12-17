@@ -142,11 +142,18 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
     }
 
     suspend fun deleteRoute(routeId: Int) {
+        routeDao.deleteWaypointsForRoute(routeId)
+        routeDao.deleteLocationPointsForRoute(routeId)
         routeDao.deleteRouteById(routeId)
+        routeDao.cleanOrphanedRelations()
     }
 
     suspend fun deleteRoutes(routeIds: List<Int>) {
+        if (routeIds.isEmpty()) return
+        routeDao.deleteWaypointsForRoutes(routeIds)
+        routeDao.deleteLocationPointsForRoutes(routeIds)
         routeDao.deleteRoutes(routeIds)
+        routeDao.cleanOrphanedRelations()
     }
 
     suspend fun addLocationPoint(
@@ -274,6 +281,7 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
 
     suspend fun deleteSavedLocation(location: SavedLocation) {
         routeDao.deleteSavedLocation(location)
+        routeDao.cleanOrphanedRelations()
     }
 
     suspend fun insertIfNew(location: SavedLocation): Long {
@@ -297,8 +305,11 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
     }
 
     suspend fun deleteAllData() {
+        routeDao.deleteAllWaypoints()
+        routeDao.deleteAllLocationPoints()
         routeDao.deleteAllRoutes()
         routeDao.deleteAllSavedLocations()
+        routeDao.cleanOrphanedRelations()
     }
 
     suspend fun addFavoriteToRoute(routeId: Int, favoriteId: Int) {

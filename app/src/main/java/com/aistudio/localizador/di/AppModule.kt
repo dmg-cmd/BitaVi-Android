@@ -75,8 +75,9 @@ object AppModule {
     fun provideBackupUseCase(
         @ApplicationContext context: Context,
         repository: RouteRepository,
-        geocoderUseCase: GeocoderUseCase
-    ): BackupUseCase = BackupUseCase(context, repository, geocoderUseCase)
+        geocoderUseCase: GeocoderUseCase,
+        purgeOrphanPhotosUseCase: PurgeOrphanPhotosUseCase
+    ): BackupUseCase = BackupUseCase(context, repository, geocoderUseCase, purgeOrphanPhotosUseCase)
 
     @Provides
     @Singleton

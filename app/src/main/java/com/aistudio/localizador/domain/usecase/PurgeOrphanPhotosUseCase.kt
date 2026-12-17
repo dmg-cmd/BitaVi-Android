@@ -27,7 +27,13 @@ class PurgeOrphanPhotosUseCase @Inject constructor(
             }
 
             val referencedNames = repository.getAllReferencedPhotoPaths()
-                .mapNotNull { path -> path.substringAfterLast('/').takeIf { it.isNotBlank() } }
+                .mapNotNull { path ->
+                    path.substringBefore('?')
+                        .substringBefore('#')
+                        .substringAfterLast('/')
+                        .substringAfterLast('\\')
+                        .takeIf { it.isNotBlank() }
+                }
                 .toHashSet()
 
             var scanned = 0
@@ -50,6 +56,6 @@ class PurgeOrphanPhotosUseCase @Inject constructor(
 
     private fun String.isImageFile(): Boolean {
         val lower = lowercase()
-        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")
     }
 }

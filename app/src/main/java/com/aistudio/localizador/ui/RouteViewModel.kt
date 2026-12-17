@@ -20,6 +20,7 @@ import com.aistudio.localizador.data.repository.RouteRepository
 import com.aistudio.localizador.domain.usecase.AnalyzeRouteAiUseCase
 import com.aistudio.localizador.domain.usecase.ApiKeyExpiredException
 import com.aistudio.localizador.domain.usecase.CalculateRouteMetricsUseCase
+import com.aistudio.localizador.domain.usecase.PurgeOrphanPhotosUseCase
 import com.aistudio.localizador.domain.usecase.WifiGeocodeFavoritesUseCase
 import com.aistudio.localizador.domain.worker.WifiGeocodeScheduler
 import com.aistudio.localizador.domain.usecase.ExtractPhotoLocationUseCase
@@ -115,7 +116,8 @@ class RouteViewModel @Inject constructor(
     private val calculateRouteMetricsUseCase: CalculateRouteMetricsUseCase,
     val mapTileSourceManager: MapTileSourceManager,
     private val wifiGeocodeFavoritesUseCase: WifiGeocodeFavoritesUseCase,
-    private val wifiGeocodeScheduler: WifiGeocodeScheduler
+    private val wifiGeocodeScheduler: WifiGeocodeScheduler,
+    private val purgeOrphanPhotosUseCase: PurgeOrphanPhotosUseCase
 ) : ViewModel() {
 
     // ─── Capas de Mapa (osmdroid) ──────────────────────────────────
@@ -392,9 +394,19 @@ class RouteViewModel @Inject constructor(
 
     // ─── Routes CRUD ──────────────────────────────────────────────
 
-    fun deleteRoute(routeId: Int) { viewModelScope.launch { repository.deleteRoute(routeId) } }
+    fun deleteRoute(routeId: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteRoute(routeId)
+            purgeOrphanPhotosUseCase.execute()
+        }
+    }
 
-    fun deleteRoutes(routeIds: Set<Int>) { viewModelScope.launch { repository.deleteRoutes(routeIds.toList()) } }
+    fun deleteRoutes(routeIds: Set<Int>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteRoutes(routeIds.toList())
+            purgeOrphanPhotosUseCase.execute()
+        }
+    }
 
     fun renameRoute(routeId: Int, newName: String) {
         viewModelScope.launch {
@@ -403,7 +415,12 @@ class RouteViewModel @Inject constructor(
         }
     }
 
-    fun clearAllAppData() { viewModelScope.launch { repository.deleteAllData() } }
+    fun clearAllAppData() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteAllData()
+            purgeOrphanPhotosUseCase.execute()
+        }
+    }
 
     fun selectRouteForDetail(routeId: Int) {
         _selectedDetailRouteId.value = routeId
@@ -637,7 +654,12 @@ class RouteViewModel @Inject constructor(
     }
     fun updateSavedLocation(location: SavedLocation) { viewModelScope.launch(Dispatchers.IO) { repository.updateSavedLocation(location) } }
 
-    fun deleteSavedLocation(savedLocation: SavedLocation) { viewModelScope.launch { repository.deleteSavedLocation(savedLocation) } }
+    fun deleteSavedLocation(savedLocation: SavedLocation) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteSavedLocation(savedLocation)
+            purgeOrphanPhotosUseCase.execute()
+        }
+    }
 
     fun updateSavedLocationColorReactively(id: Int, color: String) {
         _savedLocationColorUpdateFlow.tryEmit(Pair(id, color))
@@ -664,6 +686,7 @@ class RouteViewModel @Inject constructor(
             val fingerprint = "${fav.name.trim().lowercase()}_${fav.latitude}_${fav.longitude}_${fav.photoPath.orEmpty()}"
             if (seen.contains(fingerprint)) repository.deleteSavedLocation(fav) else seen.add(fingerprint)
         }
+        purgeOrphanPhotosUseCase.execute()
     }
 
     // ─── Geocoding ────────────────────────────────────────────────

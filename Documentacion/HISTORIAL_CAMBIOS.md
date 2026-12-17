@@ -1,3 +1,21 @@
+## [2026-12-17 18:15] Purga Automática de Fotos Huérfanas y Filtrado Estricto en Backups (v3.3.8-RC1)
+
+### Logro
+Se corrige el problema por el cual los respaldos ZIP incluían imágenes de días anteriores ya eliminadas. Ahora los respaldos purgan previamente fotos huérfanas, empaquetan exclusivamente las imágenes referenciadas por favoritos o marcadores activos en Room, enlazan correctamente las fotos durante la restauración sin depender del orden de las entradas del ZIP y ejecutan purga automática tras cada borrado.
+
+### Detalles Técnicos
+- **`BackupUseCase.kt` & `AppModule.kt`:** Inyección de `PurgeOrphanPhotosUseCase` en `BackupUseCase`. En `prepareBackup()` se ejecuta la purga previa, se cambia el nombre temporal a `backup_yyyyMMdd_HHmmss.zip` y se reemplaza el recorrido indiscriminado de `filesDir/images` por empaquetado exclusivo de los nombres de archivo recolectados de favoritos y marcadores. En `restoreFromZip()` se difiere el procesamiento de `favoritos.txt` hasta después de extraer `images/`, se reconstruyen URIs de `FileProvider` también para `marcadores.txt`, se validan rutas contra Zip Slip y se ejecuta `PurgeOrphanPhotosUseCase` al finalizar.
+- **`PurgeOrphanPhotosUseCase.kt`:** Limpieza segura (JVM-safe) de parámetros/fragmentos y separadores en `getAllReferencedPhotoPaths()` y soporte de extensión `.webp`.
+- **`RouteDao.kt` & `RouteRepository.kt`:** Eliminación explícita de puntos, marcadores y relaciones huérfanas en `deleteRoute()`, `deleteRoutes()`, `deleteSavedLocation()` y `deleteAllData()`, además de `INNER JOIN routes` en `getAllReferencedPhotoPaths()` para ignorar marcadores de rutas inexistentes.
+- **`RouteViewModel.kt`:** Inyección de `PurgeOrphanPhotosUseCase` y ejecución automática tras `deleteRoute()`, `deleteRoutes()`, `clearAllAppData()`, `deleteSavedLocation()` y `cleanDuplicateFavorites()`.
+- **`MainScaffoldContainer.kt`:** Apertura del stream SAF de salida con modo `"wt"` (con respaldo al modo estándar) y borrado garantizado del archivo ZIP temporal en `cacheDir`.
+- **Pruebas:** Creación de `BackupUseCaseTest.kt` (4 tests que cubren filtrado estricto por días 15/16, respaldos sin fotos y restauración con purga).
+- **Respaldos y Sincronización de Versión:** Respaldos previos en `RESPALDO_ANTERIOR/20261217_1815_*`; ascenso sincronizado a `v3.3.8-RC1` (`versionCode = 35`, `versionName = "3.3.8"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Pruebas unitarias (`.\gradlew.bat testDebugUnitTest`): `BUILD SUCCESSFUL` (147 tests ejecutados en 32 suites, 0 fallos, 0 omitidos).
+- Compilación (`.\gradlew.bat assembleDebug`): `BUILD SUCCESSFUL` (58 tareas).
+
 ## [2026-12-11 19:40] Selector Completo de Ordenación de Puntos Favoritos (v3.3.7-RC1)
 
 ### Logro

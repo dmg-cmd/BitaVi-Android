@@ -184,13 +184,19 @@ fun MainScaffoldContainer(
                     try {
                         val tempFile = viewModel.prepareBackupFile()
                         if (tempFile != null) {
-                            context.contentResolver.openOutputStream(destinationUri)?.use { output ->
-                                tempFile.inputStream().use { input ->
-                                    input.copyTo(output)
+                            try {
+                                val outputStream = context.contentResolver.openOutputStream(destinationUri, "wt")
+                                    ?: context.contentResolver.openOutputStream(destinationUri)
+                                outputStream?.use { output ->
+                                    tempFile.inputStream().use { input ->
+                                        input.copyTo(output)
+                                    }
                                 }
-                            }
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Respaldo completado con éxito (incluye fotos)", Toast.LENGTH_LONG).show()
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Respaldo completado con éxito (incluye fotos)", Toast.LENGTH_LONG).show()
+                                }
+                            } finally {
+                                tempFile.delete()
                             }
                         }
                     } catch (e: Exception) {

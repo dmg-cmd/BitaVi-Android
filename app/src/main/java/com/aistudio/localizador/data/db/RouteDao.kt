@@ -81,6 +81,9 @@ interface RouteDao {
     @Query("DELETE FROM location_points WHERE route_id = :routeId")
     suspend fun deleteLocationPointsForRoute(routeId: Int)
 
+    @Query("DELETE FROM location_points WHERE route_id IN (:routeIds)")
+    suspend fun deleteLocationPointsForRoutes(routeIds: List<Int>)
+
     // ─── Waypoints ───────────────────────────────────────
     @Query("SELECT * FROM waypoints WHERE routeId = :routeId ORDER BY timestamp ASC")
     fun getWaypointsForRouteFlow(routeId: Int): Flow<List<Waypoint>>
@@ -90,6 +93,12 @@ interface RouteDao {
 
     @Insert
     suspend fun insertWaypoint(waypoint: Waypoint)
+
+    @Query("DELETE FROM waypoints WHERE routeId = :routeId")
+    suspend fun deleteWaypointsForRoute(routeId: Int)
+
+    @Query("DELETE FROM waypoints WHERE routeId IN (:routeIds)")
+    suspend fun deleteWaypointsForRoutes(routeIds: List<Int>)
 
     @Query("DELETE FROM waypoints")
     suspend fun deleteAllWaypoints()
@@ -145,6 +154,11 @@ interface RouteDao {
     suspend fun getFavoritesForRoute(routeId: Int): List<SavedLocation>
 
     // ─── Photo References (for orphan purge) ─────────────
-    @Query("SELECT photoPath FROM waypoints WHERE photoPath IS NOT NULL AND photoPath <> '' UNION ALL SELECT photoPath FROM saved_locations WHERE photoPath IS NOT NULL AND photoPath <> ''")
+    @Query(
+        "SELECT w.photoPath FROM waypoints w INNER JOIN routes r ON w.routeId = r.id " +
+        "WHERE w.photoPath IS NOT NULL AND w.photoPath <> '' " +
+        "UNION ALL " +
+        "SELECT photoPath FROM saved_locations WHERE photoPath IS NOT NULL AND photoPath <> ''"
+    )
     suspend fun getAllReferencedPhotoPaths(): List<String>
 }

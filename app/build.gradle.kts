@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.localizador.vqtspk"
     minSdk = 24
     targetSdk = 35
-    versionCode = 34
-    versionName = "3.3.7"
+    versionCode = 35
+    versionName = "3.3.8"
 
     testInstrumentationRunner = "com.aistudio.localizador.HiltTestRunner"
 
