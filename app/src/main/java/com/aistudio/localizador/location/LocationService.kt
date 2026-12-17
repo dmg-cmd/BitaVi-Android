@@ -840,10 +840,11 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
     private fun rotateDailyRoute() {
         serviceScope.launch {
+            var routeSaved = false
             // Guardar la actual
             if (sessionManager.getActiveRouteId() != null) {
-                persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
-                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                routeSaved = persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (routeSaved && sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
                     val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
                     val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
                     notificationDelegate.sendWatchStatusNotification(
@@ -852,8 +853,24 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     )
                 }
             }
-            // Iniciar una nueva inmediatamente
-            startAutoNewRoute()
+            val isStopped = _currentActivityMode.value == ActivityMode.STOPPED ||
+                lastComputedSpeedMps <= AppConstants.Location.AUTO_STOP_SPEED_MPS
+            if (isStopped && !routeSaved) {
+                withContext(Dispatchers.Main) {
+                    _isTracking.value = false
+                    sessionManager.stopSession()
+                    _currentRouteId.value = null
+                    lastPersistedLocation = null
+                    filterPipeline.reset()
+                    _elapsedTimeSeconds.value = 0L
+                    _currentDistanceMeters.value = 0.0
+                    refreshTopOverlay()
+                    startPassiveTracking()
+                }
+            } else {
+                // Iniciar una nueva inmediatamente
+                startAutoNewRoute()
+            }
         }
     }
 
@@ -976,8 +993,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
         serviceScope.launch {
             if (sessionManager.getActiveRouteId() != null) {
-                persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
-                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                val routeSaved = persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (routeSaved && sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
                     val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
                     val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
                     notificationDelegate.sendWatchStatusNotification(
@@ -1047,8 +1064,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         if (activityType == -1) return
         val autoModeActive = sharedPrefs.getBoolean("auto_mode", false)
         if (autoModeActive && !_isTracking.value) {
-            Log.i(TAG, "Arranque Automatico Instantaneo provocado por transicion tipo: $activityType")
-            startAutoNewRoute()
+            Log.i(TAG, "Transición de actividad ($activityType) detectada: verificando desplazamiento real en modo pasivo.")
+            startPassiveTracking()
         }
     }
 
@@ -1064,8 +1081,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
         serviceScope.launch {
             if (sessionManager.getActiveRouteId() != null) {
-                persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
-                if (sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
+                val routeSaved = persistenceDelegate.stopActiveRoute(sessionManager.getActiveRouteId()!!.toInt(), sessionManager.getTotalDistance(), activityModeManager.getCurrentMode().name)
+                if (routeSaved && sharedPrefs.getBoolean("watch_monitor_enabled", true)) {
                     val finalKm = String.format(Locale.US, "%.2f km", sessionManager.getTotalDistance() / 1000.0)
                     val finalTime = formatElapsedTime(_elapsedTimeSeconds.value)
                     notificationDelegate.sendWatchStatusNotification(

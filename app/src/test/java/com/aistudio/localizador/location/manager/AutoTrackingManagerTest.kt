@@ -132,4 +132,24 @@ class AutoTrackingManagerTest {
 
         verify(atLeast = 1) { sessionManager.handlePreRecording(any()) }
     }
+
+    @Test
+    fun `when gps jitter distance is smaller than accuracy margin do not trigger`() {
+        val anchorLoc = mockk<Location>(relaxed = true)
+        every { anchorLoc.latitude } returns -34.60370
+        every { anchorLoc.longitude } returns -58.38160
+        every { anchorLoc.accuracy } returns 15f
+        manager.setAutoRestartAnchor(anchorLoc)
+
+        // Punto desplazado ~30 metros pero con precisión pobre de 35m (margen requerido: 35 * 1.5 = 52.5m)
+        val newLoc = mockk<Location>(relaxed = true)
+        every { newLoc.latitude } returns -34.60343
+        every { newLoc.longitude } returns -58.38160
+        every { newLoc.accuracy } returns 35f
+        every { newLoc.time } returns System.currentTimeMillis()
+
+        manager.processMovementSustained(newLoc, 0f, true, false, sessionManager)
+
+        verify(exactly = 0) { listener.onMovementSustainedTriggered(any()) }
+    }
 }

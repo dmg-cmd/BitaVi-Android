@@ -1,6 +1,6 @@
 # 📱 Manual de Uso — BitaVi (Bitácora Táctica de Rutas)
 
-**Versión documentada:** `v3.4.1-RC1`
+**Versión documentada:** `v3.4.2-RC1`
 
 Bienvenido a **BitaVi**, tu bitácora táctica para grabar recorridos GPS, administrar puntos de interés con fotografías, consultar telemetría en tiempo real, analizar rutas con Inteligencia Artificial y respaldar toda tu información de forma segura.
 
@@ -74,7 +74,7 @@ En la parte superior verás una tarjeta translúcida con tus métricas actuales:
 5. Cuando termines, detén la grabación desde los controles de ruta para guardarla en tu historial.
 
 ### Modos inteligentes (menú lateral izquierdo)
-- **⚡ Modo Automático:** detecta cuando te desplazas de forma sostenida (`> 25 m`) para iniciar una ruta automáticamente, y la cierra tras `15 minutos` de reposo. Si el desplazamiento neto fue menor a `25 m`, en lugar de ensuciar tu historial con una ruta vacía, BitaVi registra o acumula el tiempo como un **Punto de Parada** en Favoritos.
+- **⚡ Modo Automático:** detecta cuando te desplazas de forma sostenida (superando el margen de error GPS) para iniciar una ruta automáticamente. Si permaneciste detenido en un mismo lugar (sin salir de un radio de `50 m` ni añadir marcadores manuales), la ruta se descarta automáticamente para no ensuciar tu historial y queda únicamente el punto de parada; si ya había un punto guardado dentro de `60 m`, BitaVi lo deja intacto sin agregar otro encima.
 - **✈️ Modo Vuelo Automático:** al alcanzar o superar `250 km/h` con ascenso sostenido, adapta el filtro cinemático para trazar vuelos comerciales de forma continua hasta `1200 km/h`.
 - **📍 Avisos "Cerca de mí":** emite una alerta cuando te aproximas a uno de tus lugares guardados.
 - **⌚ Resumen para Reloj:** envía resúmenes periódicos de telemetría (configurables cada `1m`, `3m`, `5m`, `10m` o `15m`) ideales para visualizar en tu smartwatch.
@@ -171,4 +171,4 @@ Desde el menú lateral izquierdo dispones de tres herramientas de respaldo y lim
   Verifica en los ajustes de Android que BitaVi tenga el permiso de ubicación en **"Permitir todo el tiempo"** y sin restricciones de ahorro de batería.
 
 ---
-*BitaVi — Manual de Usuario oficial para `v3.4.1-RC1`*
+*BitaVi — Manual de Usuario oficial para `v3.4.2-RC1`*

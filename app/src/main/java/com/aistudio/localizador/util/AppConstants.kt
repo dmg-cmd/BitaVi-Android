@@ -41,6 +41,9 @@ object AppConstants {
         const val ANCHOR_ACTIVATION_DELAY_MS = 15_000L
         const val ANCHOR_RELEASE_DISTANCE_METERS = 15.0
         const val FORCE_STOP_ACCURACY_THRESHOLD_METERS = MAX_POCKET_ACCURACY_METERS
+        const val STATIONARY_ROUTE_MAX_RADIUS_METERS = 50.0
+        const val STOP_FAVORITE_DEDUP_RADIUS_METERS = 60.0
+        const val AUTO_START_ACCURACY_MULTIPLIER = 1.5
     }
 
     object Map {

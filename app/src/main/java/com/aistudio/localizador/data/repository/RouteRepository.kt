@@ -6,11 +6,11 @@ import com.aistudio.localizador.data.model.Route
 import com.aistudio.localizador.data.model.RouteFavoriteCrossRef
 import com.aistudio.localizador.data.model.SavedLocation
 import com.aistudio.localizador.data.model.Waypoint
+import com.aistudio.localizador.util.AppConstants
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import android.location.Location
 import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -84,25 +84,37 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
 
             if (route != null) {
                 val now = System.currentTimeMillis()
-                val isAutoOrStop = route.name.startsWith("Auto-Ruta") || route.name.startsWith("Parada")
-                val isZeroMovement = distanceMeters < 25.0
+                val waypoints = routeDao.getWaypointsForRoute(routeId)
+                val maxDisplacementFromOriginMeters = if (points.size >= 2) {
+                    val origin = points.first()
+                    points.maxOf { p -> haversineMeters(origin.latitude, origin.longitude, p.latitude, p.longitude) }
+                } else {
+                    0.0
+                }
+                val isStationaryInPlace = waypoints.isEmpty() && (
+                    distanceMeters < AppConstants.Location.MOVEMENT_TRIGGER_THRESHOLD_METERS ||
+                        maxDisplacementFromOriginMeters < AppConstants.Location.STATIONARY_ROUTE_MAX_RADIUS_METERS
+                    )
 
-                if (isAutoOrStop && isZeroMovement) {
-                    val currentPoint = points.lastOrNull() ?: points.firstOrNull()
-                    if (currentPoint != null) {
+                if (isStationaryInPlace) {
+                    if (points.isNotEmpty()) {
+                        val avgLat = points.map { it.latitude }.average()
+                        val avgLon = points.map { it.longitude }.average()
                         val durationMs = maxOf(0L, now - route.startTime)
                         recordOrAccumulateStopFavorite(
-                            latitude = currentPoint.latitude,
-                            longitude = currentPoint.longitude,
+                            latitude = avgLat,
+                            longitude = avgLon,
                             durationMs = durationMs,
                             timestamp = now
                         )
                     }
-                    // Purgar la ruta efímera para que NO figure como una ruta en la lista de rutas
-                    routeDao.deleteRouteById(routeId)
+                    // Purgar la ruta estacionaria para que NO figure como ruta en el historial
+                    routeDao.deleteWaypointsForRoute(routeId)
                     routeDao.deleteLocationPointsForRoute(routeId)
-                    Log.i("RouteRepository", "Punto fijo de parada registrado en Favoritos. Ruta efímera $routeId descartada del historial.")
-                    return@withContext true
+                    routeDao.deleteRouteById(routeId)
+                    routeDao.cleanOrphanedRelations()
+                    Log.i("RouteRepository", "Ruta estacionaria $routeId descartada (radio=${maxDisplacementFromOriginMeters.toInt()}m, dist=${distanceMeters.toInt()}m).")
+                    return@withContext false
                 }
 
                 val maxSpeed = if (points.isNotEmpty()) points.maxOf { it.speed } else 0f
@@ -338,42 +350,22 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         addressHint: String = ""
     ): SavedLocation {
         val allFavs = routeDao.getAllSavedLocations()
-        val proximityThresholdMeters = 50f
+        val proximityThresholdMeters = AppConstants.Location.STOP_FAVORITE_DEDUP_RADIUS_METERS
 
         var matchedFav: SavedLocation? = null
-        var minDistance = Float.MAX_VALUE
+        var minDistance = Double.MAX_VALUE
 
         for (fav in allFavs) {
-            val results = FloatArray(1)
-            Location.distanceBetween(latitude, longitude, fav.latitude, fav.longitude, results)
-            if (results[0] <= proximityThresholdMeters && results[0] < minDistance) {
-                minDistance = results[0]
+            val distance = haversineMeters(latitude, longitude, fav.latitude, fav.longitude)
+            if (distance <= proximityThresholdMeters && distance < minDistance) {
+                minDistance = distance
                 matchedFav = fav
             }
         }
 
         if (matchedFav != null) {
-            val previousDurationMs = extractDurationMsFromComment(matchedFav.comment)
-            val newTotalMs = previousDurationMs + durationMs
-            val formattedDuration = formatStopDuration(newTotalMs)
-
-            val cleanComment = matchedFav.comment
-                .replace(Regex("""⏱️[^\n\r]*"""), "")
-                .trim()
-
-            val updatedComment = if (cleanComment.isNotBlank()) {
-                "$cleanComment\n⏱️ Tiempo acumulado de parada: $formattedDuration"
-            } else {
-                "⏱️ Tiempo acumulado de parada: $formattedDuration"
-            }
-
-            val updatedFav = matchedFav.copy(
-                comment = updatedComment,
-                timestamp = timestamp
-            )
-            routeDao.updateSavedLocation(updatedFav)
-            Log.i("RouteRepository", "Favorito existente #${matchedFav.id} actualizado con tiempo de parada acumulado: $formattedDuration")
-            return updatedFav
+            Log.i("RouteRepository", "Ya existe un punto guardado (#${matchedFav.id}, '${matchedFav.name}') a ${minDistance.toInt()}m; se conserva intacto sin agregar nada.")
+            return matchedFav
         } else {
             val formattedDuration = formatStopDuration(durationMs)
             val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
@@ -398,6 +390,17 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
     }
 
     companion object {
+        internal fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+            val earthRadiusMeters = 6371000.0
+            val dLat = Math.toRadians(lat2 - lat1)
+            val dLon = Math.toRadians(lon2 - lon1)
+            val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+                kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+                kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+            val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+            return earthRadiusMeters * c
+        }
+
         fun formatStopDuration(durationMs: Long): String {
             val totalSeconds = durationMs / 1000
             val hours = totalSeconds / 3600
