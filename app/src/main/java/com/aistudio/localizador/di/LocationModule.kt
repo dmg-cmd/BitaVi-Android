@@ -8,6 +8,7 @@ import com.aistudio.localizador.location.manager.CinematicFilterManager
 import com.aistudio.localizador.location.manager.GpsFilterPipeline
 import com.aistudio.localizador.location.manager.ShortStopMarkManager
 import com.aistudio.localizador.location.manager.StationaryAnchorManager
+import com.aistudio.localizador.location.manager.StationaryModeManager
 import com.aistudio.localizador.location.manager.TrackingSessionManager
 import com.aistudio.localizador.ui.GeocoderUseCase
 import com.aistudio.localizador.util.AppConstants
@@ -39,11 +40,17 @@ object LocationModule {
     }
 
     @Provides
+    fun provideStationaryModeManager(): StationaryModeManager {
+        return StationaryModeManager()
+    }
+
+    @Provides
     fun provideGpsFilterPipeline(
         cinematicFilter: CinematicFilterManager,
-        stationaryAnchor: StationaryAnchorManager
+        stationaryAnchor: StationaryAnchorManager,
+        stationaryMode: StationaryModeManager
     ): GpsFilterPipeline {
-        return GpsFilterPipeline(cinematicFilter, stationaryAnchor)
+        return GpsFilterPipeline(cinematicFilter, stationaryAnchor, stationaryMode)
     }
 
     @Provides

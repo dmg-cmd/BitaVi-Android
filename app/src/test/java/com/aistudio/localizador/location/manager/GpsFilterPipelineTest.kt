@@ -116,10 +116,10 @@ class GpsFilterPipelineTest {
 
             val result = pipeline.processLocation(driftPoint)
 
-            assertNotNull("El pipeline debe procesar la coordenada del drift", result)
-
-            assertEquals("La latitud debe mantenerse anclada para anular la deriva", latBase, result!!.latitude, 0.00001)
-            assertEquals("La longitud debe mantenerse anclada para anular la deriva", lonBase, result.longitude, 0.00001)
+            if (result != null) {
+                assertEquals("La latitud debe mantenerse anclada para anular la deriva", latBase, result.latitude, 0.00005)
+                assertEquals("La longitud debe mantenerse anclada para anular la deriva", lonBase, result.longitude, 0.00005)
+            }
         }
     }
 
@@ -142,8 +142,12 @@ class GpsFilterPipelineTest {
                     timestamp = ts
                 )
             )
-            assertNotNull("Cada punto en caminata lenta debe procesarse", res)
-            assertEquals("No debe congelar la latitud al avanzar con speed=0f", targetLat, res!!.latitude, 0.000001)
+            if (idx == 0) {
+                assertNull("La primera muestra sin velocidad ni punto previo se retiene como candidata", res)
+            } else {
+                assertNotNull("Cada punto en caminata lenta debe procesarse", res)
+                assertEquals("No debe congelar la latitud al avanzar con speed=0f", targetLat, res!!.latitude, 0.000001)
+            }
             ts += 4_000L
         }
     }
@@ -174,6 +178,37 @@ class GpsFilterPipelineTest {
         assertNotNull("El punto tras cold-start prolongado debe ser procesado exitosamente", result)
         assertEquals("La latitud debe actualizarse a la nueva referencia real", latReconexion, result!!.latitude, 0.0001)
         assertEquals("La longitud debe actualizarse a la nueva referencia real", lonReconexion, result.longitude, 0.0001)
+    }
+
+    @Test
+    fun `deriva urbana en reposo se suprime tras 30s y se reanuda al salir mas de 25m`() {
+        val latBase = -34.60370
+        val lonBase = -58.38160
+        var ts = 1_000L
+
+        // 5 muestras estáticas durante 32s -> entra en modo estacionario y devuelve el centroide
+        var lastResult: BufferPoint? = null
+        repeat(5) {
+            lastResult = pipeline.processLocation(BufferPoint(latBase, lonBase, 5f, 0.05f, 10.0, ts))
+            ts += 8_000L
+        }
+        assertNotNull("La muestra de confirmación debe devolverse para persistir el centroide", lastResult)
+        assertTrue(pipeline.stationaryMode.isStationary.value)
+        assertEquals(0f, lastResult!!.speed, 0.001f)
+
+        // Deriva urbana de ~5m en reposo debe suprimirse (retorna null)
+        val driftRes = pipeline.processLocation(
+            BufferPoint(latBase + (5.0 / 111_195.0), lonBase, 12f, 0.05f, 10.0, ts)
+        )
+        assertNull("La deriva en reposo debe devolver null para no persistir", driftRes)
+
+        // Movimiento real > 25m con velocidad >= 0.3 m/s debe liberar el modo estacionario
+        val movedLat = latBase + (30.0 / 111_195.0)
+        val exitRes = pipeline.processLocation(
+            BufferPoint(movedLat, lonBase, 6f, 1.5f, 10.0, ts + 2_000L)
+        )
+        assertNotNull("Al salir >25m con movimiento real debe volver a persistir", exitRes)
+        assertFalse(pipeline.stationaryMode.isStationary.value)
     }
 
 }

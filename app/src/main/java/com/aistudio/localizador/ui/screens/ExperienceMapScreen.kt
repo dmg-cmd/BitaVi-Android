@@ -7,11 +7,6 @@ import com.aistudio.localizador.ui.toGradientRouteSegments
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
@@ -24,10 +19,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
@@ -40,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ZoomOutMap
@@ -58,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,12 +64,17 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -87,25 +85,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
-import androidx.core.view.drawToBitmap
 import coil.compose.AsyncImage
-import coil.load
 import coil.request.ImageRequest
-import coil.transform.CircleCropTransformation
-import com.aistudio.localizador.R
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.components.FullScreenPhotoDialog
 import com.aistudio.localizador.ui.components.SpeedLegendBar
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
+import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
-import org.osmdroid.views.overlay.infowindow.InfoWindow
 import java.io.File
 import java.io.FileOutputStream
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -153,11 +149,23 @@ fun ExperienceMapScreen(
     val composeGraphicsLayer = rememberGraphicsLayer()
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
-    var overlayScrollOffset by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        snapshotFlow { scrollState.value }.collect { overlayScrollOffset = it }
-    }
     val panelItems = remember { mutableStateListOf<PhotoItem>() }
+    val density = LocalDensity.current.density
+    val anchorRegistry = remember { PhotoConnectorAnchorRegistry() }
+    val guideLinesOverlay = remember(mapView, anchorRegistry, density) {
+        GuideLinesOverlay(
+            photoItemsProvider = { panelItems.toList() },
+            anchorRegistry = anchorRegistry,
+            density = density
+        )
+    }
+    LaunchedEffect(scrollState, mapView) {
+        snapshotFlow { scrollState.value }.collect {
+            if (panelItems.isNotEmpty()) {
+                mapView.invalidate()
+            }
+        }
+    }
     val sortedPoints by remember(points) { derivedStateOf { points.sortedBy { it.timestamp } } }
     
     // 🧭 Controles de simulación y motor de orientación para visualización de experiencias
@@ -220,11 +228,27 @@ fun ExperienceMapScreen(
         }
     }
 
-    val density = LocalDensity.current.density
-
     DisposableEffect(mapView) {
+        val mapListener = object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean {
+                if (panelItems.isNotEmpty()) {
+                    mapView.postInvalidateOnAnimation()
+                }
+                return false
+            }
+
+            override fun onZoom(event: ZoomEvent?): Boolean {
+                if (panelItems.isNotEmpty()) {
+                    mapView.postInvalidateOnAnimation()
+                }
+                return false
+            }
+        }
+        mapView.addMapListener(mapListener)
         mapView.onResume()
         onDispose {
+            mapView.removeMapListener(mapListener)
+            anchorRegistry.clear()
             mapView.onPause()
             mapView.onDetach()
         }
@@ -291,20 +315,25 @@ fun ExperienceMapScreen(
         // CAPA 0: MAPA EN FULLSCREEN
         // ====================================================================
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    if (anchorRegistry.updateMapOriginInRoot(coords.positionInRoot())) {
+                        mapView.invalidate()
+                    }
+                },
             factory = {
                 mapView.apply {
                     viewModel.mapTileSourceManager.applyLayerToMapView(this, currentMapLayer)
                     setMultiTouchControls(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-                    setBuiltInZoomControls(false)
                     overlays.add(rotationGestureOverlay)
                     // Hide OSM attribution bar (visible through transparent dock)
                     addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                         for (i in 0 until childCount) {
                             (getChildAt(i) as? android.widget.TextView)?.visibility = android.view.View.GONE
-                        // Also hide potential OSM logo ImageView
-                        (getChildAt(i) as? android.widget.ImageView)?.visibility = android.view.View.GONE
+                            // Also hide potential OSM logo ImageView
+                            (getChildAt(i) as? android.widget.ImageView)?.visibility = android.view.View.GONE
                         }
                     }
                 }
@@ -362,31 +391,20 @@ fun ExperienceMapScreen(
                     })
                 }
 
-                if (panelItems.isNotEmpty()) {
-                    overlays.add(GuideLinesOverlay(
-                        scrollOffset = { overlayScrollOffset },
-                        photoItems = panelItems,
-                        density = density,
-                    ))
-                }
+                overlays.add(guideLinesOverlay)
 
                 // 🧭 Modo Navegación de Experiencia (Rotación Automática y Suavizado)
                 if (isAutoRotationEnabled) {
                     val currentOrientation = view.mapOrientation
                     val deltaAngle = experienceBearing - currentOrientation
-                    
+
                     // Normalización estricta del delta de ángulo
                     val normalizedDiff = ((deltaAngle + 180f) % 360f - 360f) % 360f + 180f
-                    
+
                     if (Math.abs(normalizedDiff) > 1.0f) {
                         // Filtro Lerp de baja frecuencia (alpha = 0.15f)
                         view.mapOrientation = currentOrientation + (normalizedDiff * 0.15f)
                     }
-                }
-                
-                // PASO 1: Sincronización norteada para exploración libre
-                if (!isAutoRotationEnabled) {
-                    view.mapOrientation = 0f
                 }
 
                 view.invalidate()
@@ -409,44 +427,70 @@ fun ExperienceMapScreen(
                     .width(160.dp)
                     .fillMaxHeight()
                     .background(Color(0x80000000))
+                    .onGloballyPositioned { coords ->
+                        if (anchorRegistry.updatePanelViewportInRoot(coords.boundsInRoot())) {
+                            mapView.invalidate()
+                        }
+                    }
                     .verticalScroll(scrollState)
             ) {
                 panelItems.forEach { item ->
-                    Box(modifier = Modifier.fillMaxWidth().height(90.dp)) {
-                        if (!item.photoPath.isNullOrBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(item.photoPath)
-                                    .allowHardware(false)
-                                    .build(),
-                                contentDescription = item.name,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { photoToZoom = item.photoPath },
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(modifier = Modifier.fillMaxSize().clickable { photoToZoom = item.photoPath }, contentAlignment = Alignment.Center) {
-                                Text(item.name, color = Color.White, fontSize = 12.sp)
+                    val itemKey = item.anchorKey()
+                    key(itemKey) {
+                        DisposableEffect(itemKey) {
+                            onDispose {
+                                if (anchorRegistry.removeItem(itemKey)) {
+                                    mapView.invalidate()
+                                }
                             }
                         }
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(28.dp)
-                                .padding(4.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                                .clickable {
-                                    panelItems.remove(item)
-                                },
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .height(90.dp)
+                                .onGloballyPositioned { coords ->
+                                    if (anchorRegistry.updateItemBoundsInRoot(itemKey, coords.boundsInRoot())) {
+                                        mapView.invalidate()
+                                    }
+                                }
                         ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Quitar del panel",
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            if (item.photoPath.isNotBlank()) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(item.photoPath)
+                                        .allowHardware(false)
+                                        .build(),
+                                    contentDescription = item.name,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable { photoToZoom = item.photoPath },
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize().clickable { photoToZoom = item.photoPath }, contentAlignment = Alignment.Center) {
+                                    Text(item.name, color = Color.White, fontSize = 12.sp)
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(28.dp)
+                                    .padding(4.dp)
+                                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                    .clickable {
+                                        panelItems.remove(item)
+                                        anchorRegistry.removeItem(itemKey)
+                                        mapView.invalidate()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Quitar del panel",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -645,39 +689,130 @@ fun ExperienceMapScreen(
     )
 }
 
-class GuideLinesOverlay(
-    private val scrollOffset: () -> Int,
-    private val photoItems: List<PhotoItem>,
+internal fun PhotoItem.anchorKey(): String = "${type}_${id}"
+
+/**
+ * Registro de anclas reales de pantalla (en coordenadas raíz convertidas a coordenadas locales
+ * del MapView) para mantener los conectores rígidamente unidos a cada miniatura durante
+ * desplazamientos, animaciones y recortes por scroll.
+ */
+internal class PhotoConnectorAnchorRegistry {
+    private var mapOriginInRoot: Offset = Offset.Zero
+    private var panelViewportInRoot: Rect? = null
+    private val itemBoundsInRoot: MutableMap<String, Rect> = HashMap()
+
+    fun updateMapOriginInRoot(origin: Offset): Boolean {
+        if (mapOriginInRoot == origin) return false
+        mapOriginInRoot = origin
+        return true
+    }
+
+    fun updatePanelViewportInRoot(bounds: Rect): Boolean {
+        if (panelViewportInRoot == bounds) return false
+        panelViewportInRoot = bounds
+        return true
+    }
+
+    fun updateItemBoundsInRoot(key: String, bounds: Rect): Boolean {
+        if (itemBoundsInRoot[key] == bounds) return false
+        itemBoundsInRoot[key] = bounds
+        return true
+    }
+
+    fun removeItem(key: String): Boolean {
+        return itemBoundsInRoot.remove(key) != null
+    }
+
+    fun clear() {
+        itemBoundsInRoot.clear()
+        panelViewportInRoot = null
+        mapOriginInRoot = Offset.Zero
+    }
+
+    /**
+     * Devuelve el punto de anclaje del borde derecho de la miniatura expresado en el
+     * espacio local del MapView (sin rotar), o null si la miniatura está fuera del viewport.
+     */
+    fun getAnchorInMap(key: String): Offset? {
+        val itemRect = itemBoundsInRoot[key] ?: return null
+        val localRect = itemRect.translate(-mapOriginInRoot.x, -mapOriginInRoot.y)
+        val viewport = panelViewportInRoot
+        if (viewport != null) {
+            val localViewport = viewport.translate(-mapOriginInRoot.x, -mapOriginInRoot.y)
+            if (localRect.bottom <= localViewport.top || localRect.top >= localViewport.bottom) {
+                return null
+            }
+            val visibleTop = maxOf(localRect.top, localViewport.top)
+            val visibleBottom = minOf(localRect.bottom, localViewport.bottom)
+            return Offset(localRect.right, (visibleTop + visibleBottom) / 2f)
+        }
+        return Offset(localRect.right, (localRect.top + localRect.bottom) / 2f)
+    }
+}
+
+/**
+ * Overlay reutilizable sin allocaciones por frame que sincroniza cada línea conectora en el
+ * espacio de pantalla real del MapView (revirtiendo la rotación/escala del canvas de osmdroid
+ * y proyectando cada GeoPoint con rotateAndScalePoint).
+ */
+internal class GuideLinesOverlay(
+    private val photoItemsProvider: () -> List<PhotoItem>,
+    private val anchorRegistry: PhotoConnectorAnchorRegistry,
     private val density: Float
 ) : Overlay() {
-    override fun draw(canvas: android.graphics.Canvas?, mapView: MapView?, shadow: Boolean) {
-        val c = canvas ?: return
-        val mv = mapView ?: return
-        if (mv.width <= 0) return
 
-        val paint = android.graphics.Paint().apply {
-            color = "#FF8800".toColorInt()
-            alpha = 180
-            strokeWidth = 4f
-            style = android.graphics.Paint.Style.STROKE
-        }
+    private val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#FF8800".toColorInt()
+        alpha = 210
+        strokeWidth = 2.5f * density
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
 
-        val thumbSizePx = 90f * density
-        val scrollOff = scrollOffset().toFloat()
+    private val anchorDotPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = "#FF8800".toColorInt()
+        alpha = 240
+        style = android.graphics.Paint.Style.FILL
+    }
 
-        photoItems.forEachIndexed { i, item ->
-            try {
-                val screenPt = android.graphics.Point()
-                mv.projection.toPixels(GeoPoint(item.latitude, item.longitude), screenPt)
+    private val anchorDotStrokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        alpha = 230
+        strokeWidth = 1.5f * density
+        style = android.graphics.Paint.Style.STROKE
+    }
 
-                val panelWidthPx = 160f * density
-                val startX = panelWidthPx
-                val startY = thumbSizePx * i + thumbSizePx / 2 - scrollOff
-                val endX = screenPt.x.toFloat()
-                val endY = screenPt.y.toFloat()
+    private val dotRadiusPx = 3.5f * density
+    private val reusableGeoPoint = GeoPoint(0.0, 0.0)
+    private val reusableRawPt = android.graphics.Point()
+    private val reusableScreenPt = android.graphics.Point()
 
-                c.drawLine(startX, startY, endX, endY, paint)
-            } catch (_: Exception) {}
+    override fun draw(pCanvas: android.graphics.Canvas, pProjection: Projection) {
+        val items = photoItemsProvider()
+        if (items.isEmpty()) return
+
+        // Deshacer la matriz de rotación/escala aplicada por MapView.dispatchDraw
+        // para dibujar en coordenadas locales de pantalla 1:1 del MapView.
+        pProjection.save(pCanvas, false, false)
+        try {
+            items.forEach { item ->
+                val photoAnchor = anchorRegistry.getAnchorInMap(item.anchorKey()) ?: return@forEach
+
+                reusableGeoPoint.setCoords(item.latitude, item.longitude)
+                pProjection.toPixels(reusableGeoPoint, reusableRawPt)
+                pProjection.rotateAndScalePoint(reusableRawPt.x, reusableRawPt.y, reusableScreenPt)
+
+                val endX = reusableScreenPt.x.toFloat()
+                val endY = reusableScreenPt.y.toFloat()
+
+                pCanvas.drawLine(photoAnchor.x, photoAnchor.y, endX, endY, linePaint)
+                pCanvas.drawCircle(photoAnchor.x, photoAnchor.y, dotRadiusPx, anchorDotPaint)
+                pCanvas.drawCircle(photoAnchor.x, photoAnchor.y, dotRadiusPx, anchorDotStrokePaint)
+                pCanvas.drawCircle(endX, endY, dotRadiusPx, anchorDotPaint)
+                pCanvas.drawCircle(endX, endY, dotRadiusPx, anchorDotStrokePaint)
+            }
+        } finally {
+            pProjection.restore(pCanvas, false)
         }
     }
 }

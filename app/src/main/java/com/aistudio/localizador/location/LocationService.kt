@@ -35,6 +35,7 @@ import com.aistudio.localizador.location.delegate.GpsLifecycleDelegate
 import com.aistudio.localizador.location.delegate.LocationNotificationDelegate
 import com.aistudio.localizador.location.delegate.LocationPersistenceDelegate
 import com.aistudio.localizador.location.manager.StationaryAnchorManager
+import com.aistudio.localizador.location.manager.StationaryModeManager
 import com.aistudio.localizador.location.manager.CinematicFilterManager
 import com.aistudio.localizador.location.manager.KineticProfile
 import com.aistudio.localizador.location.manager.GpsFilterPipeline
@@ -436,6 +437,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             _currentDistanceMeters.value = sessionManager.getTotalDistance()
 
             filterPipeline.reset()
+            filterPipeline.stationaryMode.forceExitStationary()
 
             // Consultar las coordenadas previas para tener continuidad si es una reanudación
             val previousPoints = persistenceDelegate.getPreviousPoints(routeId)
@@ -507,9 +509,12 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         val rawTimestamp = if (location.time > 0L) location.time else System.currentTimeMillis()
         val rawBp = TrackingSessionManager.BufferPoint(location.latitude, location.longitude, location.accuracy, location.speed, location.altitude, rawTimestamp)
         val processedBp = filterPipeline.processLocation(rawBp) ?: return
+        val isStationaryState = kineticProfile != KineticProfile.FLIGHT &&
+            filterPipeline.stationaryMode.isStationary.value
         val anchoredLocation = Location(location).apply {
             latitude = processedBp.latitude
             longitude = processedBp.longitude
+            if (isStationaryState) speed = 0f
             if (time <= 0L) time = rawTimestamp
         }
 
@@ -601,9 +606,15 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 val isPlausibleAccuracy = filterPipeline.isAccuracyPlausible(accuracy, pointTimestamp)
 
                 if (accuracy <= odometerAccuracyLimit && isPlausibleAccuracy) {
-                    val distanceStep = lastValidLocation?.distanceTo(anchoredLocation) ?: 0f
+                    val distanceStep = if (isStationaryState) {
+                        0f
+                    } else {
+                        lastValidLocation?.distanceTo(anchoredLocation) ?: 0f
+                    }
                     lastValidLocation = anchoredLocation
-                    lastMovementTimeMillis = System.currentTimeMillis()
+                    if (!isStationaryState) {
+                        lastMovementTimeMillis = System.currentTimeMillis()
+                    }
 
                     if (distanceStep > 0) {
                         sessionManager.addDistanceFromStep(distanceStep.toDouble())
@@ -619,12 +630,17 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     return@launch
                 }
 
-                // Capa B: Persistencia alineada con Capa A (distancia mínima en software + latido temporal)
-                val distFromLastPersisted = lastPersistedLocation?.distanceTo(anchoredLocation) ?: Float.MAX_VALUE
-                val elapsedSinceLastPersisted = lastPersistedLocation?.let { pointTimestamp - it.time } ?: Long.MAX_VALUE
-                val shouldPersistPoint = lastPersistedLocation == null ||
-                    distFromLastPersisted >= AppConstants.Location.MIN_PERSIST_DISTANCE_METERS ||
-                    elapsedSinceLastPersisted >= AppConstants.Location.PERSIST_HEARTBEAT_INTERVAL_MS
+                // Capa B: En modo estacionario confiamos directamente en que filterPipeline.processLocation()
+                // devolvió no-nulo (únicamente al consolidar el centroide o tras el intervalo de supresión).
+                val shouldPersistPoint = if (isStationaryState) {
+                    true
+                } else {
+                    val distFromLastPersisted = lastPersistedLocation?.distanceTo(anchoredLocation) ?: Float.MAX_VALUE
+                    val elapsedSinceLastPersisted = lastPersistedLocation?.let { pointTimestamp - it.time } ?: Long.MAX_VALUE
+                    lastPersistedLocation == null ||
+                        distFromLastPersisted >= AppConstants.Location.MIN_PERSIST_DISTANCE_METERS ||
+                        elapsedSinceLastPersisted >= AppConstants.Location.PERSIST_HEARTBEAT_INTERVAL_MS
+                }
 
                 if (shouldPersistPoint) {
                     persistenceDelegate.addLocationPoint(
@@ -632,7 +648,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                         latitude = anchoredLocation.latitude,
                         longitude = anchoredLocation.longitude,
                         altitude = anchoredLocation.altitude,
-                        speed = anchoredLocation.speed
+                        speed = if (isStationaryState) 0f else anchoredLocation.speed,
+                        accuracy = anchoredLocation.accuracy
                     )
                     lastPersistedLocation = Location(anchoredLocation).apply { time = pointTimestamp }
                 }
@@ -890,7 +907,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     maxAllowedSpeedMps = AppConstants.Location.MAX_SPEED_METERS_PER_SECOND.toDouble(),
                     autoStopSpeedMps = AppConstants.Location.AUTO_STOP_SPEED_MPS.toDouble()
                 ),
-                StationaryAnchorManager()
+                StationaryAnchorManager(),
+                StationaryModeManager()
             )
 
             val filteredHistory = bufferSnapshot.mapNotNull { bp ->

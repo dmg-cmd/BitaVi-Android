@@ -1,3 +1,28 @@
+## [2026-12-19 01:20] Cola Persistente de Geocodificación, Modo Estacionario sin Deriva y Conectores de Fotos Sincronizados (v3.4.4-RC1)
+
+### Logro
+Se resuelven tres problemas críticos de precisión y visualización: los puntos guardados y waypoints sin dirección/ciudad/país ahora se encolan de forma persistente para su geocodificación robusta sin marcar fallos como resueltos; el ruido GPS en reposo deja de generar trayectos falsos consolidándose en un centroide ponderado por precisión; y las líneas conectoras de las miniaturas en `ExperienceMapScreen` permanecen rígidamente ancladas durante cualquier desplazamiento, zoom o rotación del mapa.
+
+### Detalles Técnicos
+- **Problema 1 — Cola persistente `geocode_queue` (Room `v14`, `MIGRATION_13_14`):**
+  - `GeocodeQueue.kt` y `AppDatabase.kt`: nueva tabla `geocode_queue` con índice único `(entity_type, entity_id)`, índice compuesto `(priority, created_at)` y columna `accuracy` en `location_points`.
+  - `RouteDao.kt` y `RouteRepository.kt`: operaciones de cola, `insertWaypoint(): Long`, `getWaypointById`, `updateWaypoint`, `getSavedLocationById`, encolado automático en `addSavedLocation()`, `addWaypoint()` y `recordOrAccumulateStopFavorite()`, soporte de ítems parcialmente resueltos (`OR` en `getPendingGeocode`/`countPendingGeocode` y `COALESCE` en `markGeocodeResolved`).
+  - `NominatimApi.kt` y `GeocoderUseCase.kt`: soporte opcional de `house_number`, `municipality` y `state`; `GeocodeResult` con `formatFull()`; `hasInternetConnectivity()`; `RateLimiter` (1 req/seg con `Mutex` y `delay`); `resolveLocation()` (Geocoder nativo → Nominatim con 3 reintentos y backoff lineal) devolviendo `null` ante fallo total; `fetchLocationDetails()` delegando en `resolveLocation()` con retorno nullable `Triple<String, String, String>?`.
+  - `WifiGeocodeFavoritesUseCase.kt`, `WifiGeocodeWorker.kt` y `RouteViewModel.kt`: procesamiento unificado en lotes de 20 para `SAVED_LOCATION` y `WAYPOINT` (`resolveWaypoint()`), `Result.retry()` ante pérdida de Wi-Fi o pendientes, y programación de `scheduleOnWifi()` en waypoints nuevos.
+- **Problema 2 — Deriva GPS en reposo (`StationaryModeManager`):**
+  - `AppConstants.kt`: constantes configurables `STATIONARY_*` en `object Location`.
+  - `StationaryModeManager.kt`: descarte por `accuracy > 30 m`, centroide ponderado por `1 / max(accuracy, 1.0)`, retención de candidatas (`false`) hasta confirmar reposo (5 muestras y 30 s) devolviendo `true` una sola vez, supresión de heartbeats por 5 min, histéresis de salida (`>= 25 m` y `>= 0.3 m/s`), `StateFlow` reactivos y `forceExitStationary()`.
+  - `CinematicFilterManager.kt`, `GpsFilterPipeline.kt`, `LocationModule.kt`, `LocationPersistenceDelegate.kt`, `LocationService.kt` y `RouteRepository.kt`: exposición de `lastComputedSpeedMps`, integración Hilt, prioridad `stationaryCenter > stationaryAnchor > rawPoint`, `speed = 0f` y sin suma de distancia fantasma en reposo, Capa B guiada por retorno no-nulo del pipeline y centroide ponderado por precisión en `stopActiveRoute()`.
+- **Conectores de fotos en `ExperienceMapScreen.kt`:**
+  - `PhotoConnectorAnchorRegistry`: medición real de `MapView` (`positionInRoot()`), viewport del panel y miniaturas (`boundsInRoot()`) en el mismo sistema de coordenadas local del `MapView`, con recorte visible por scroll y eliminación al cerrar o salir del viewport.
+  - `GuideLinesOverlay`: migrado a `draw(Canvas, Projection)` con `projection.save(canvas, false, false)` / `restore` y `rotateAndScalePoint(...)`, objetos reutilizables (Anti-OOM), `MapListener` (`onScroll`/`onZoom`), `snapshotFlow` sobre `scrollState` y preservación de rotación manual.
+- **Pruebas y Sincronización de Versión:**
+  - Nuevos tests: `StationaryModeManagerTest.kt`, `GeocodeQueueTest.kt` y `PhotoConnectorAnchorRegistryTest.kt`; actualización de `WifiGeocodeFavoritesUseCaseTest.kt`, `GeocoderUseCaseTest.kt`, `GpsFilterPipelineTest.kt` y `RouteRepositoryStopLogicTest.kt`.
+  - Ascenso sincronizado a `v3.4.4-RC1` (`versionCode = 41`, `versionName = "3.4.4"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Pruebas unitarias y compilación (`.\gradlew.bat testDebugUnitTest assembleDebug`): ejecutado previo al release `v3.4.4-RC1`.
+
 ## [2026-12-17 20:30] Prevención de Rutas en Reposo y Conservación Intacta de Puntos Existentes (v3.4.2-RC1)
 
 ### Logro

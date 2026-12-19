@@ -6,8 +6,11 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
+import com.aistudio.localizador.data.model.GeocodeQueue
 import com.aistudio.localizador.data.model.SavedLocation
+import com.aistudio.localizador.data.model.Waypoint
 import com.aistudio.localizador.data.repository.RouteRepository
+import com.aistudio.localizador.ui.GeocodeResult
 import com.aistudio.localizador.ui.GeocoderUseCase
 import com.aistudio.localizador.util.AppConstants
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ class WifiGeocodeFavoritesUseCase(
     companion object {
         private const val TAG = "WifiGeocodeFavs"
         private const val GEOCODE_DELAY_MS = 1000L
+        private const val BATCH_SIZE = 20
         private val STOP_NAME_REGEX = Regex("""^Parada\s+\d{4}.*""")
     }
 
@@ -92,7 +96,24 @@ class WifiGeocodeFavoritesUseCase(
     }
 
     suspend fun hasPendingLocations(): Boolean = withContext(Dispatchers.IO) {
-        repository.getAllSavedLocationsSync().any { isPendingGeocode(it) }
+        repository.countPendingGeocode() > 0 ||
+            repository.getAllSavedLocationsSync().any { isPendingGeocode(it) }
+    }
+
+    internal fun hasGenericWaypointName(wp: Waypoint): Boolean {
+        return wp.name.isBlank() ||
+            wp.name.matches(STOP_NAME_REGEX) ||
+            wp.name.startsWith("Parada", ignoreCase = true) ||
+            wp.name.startsWith("Waypoint", ignoreCase = true) ||
+            wp.name.startsWith("Punto", ignoreCase = true) ||
+            wp.name.startsWith("GPS:", ignoreCase = true) ||
+            wp.name.contains("Desconocid", ignoreCase = true)
+    }
+
+    private fun isValidResolvedValue(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        return !value.startsWith("GPS:", ignoreCase = true) &&
+            !value.contains("Desconocid", ignoreCase = true)
     }
 
     suspend fun execute(): Int = withContext(Dispatchers.IO) {
@@ -107,73 +128,83 @@ class WifiGeocodeFavoritesUseCase(
         }
 
         try {
-            val allFavorites = repository.getAllSavedLocationsSync()
-            val candidates = allFavorites.filter { isPendingGeocode(it) }
-
-            if (candidates.isEmpty()) {
-                Log.d(TAG, "No hay puntos pendientes de geolocalización.")
-                return@withContext 0
+            // Sincronización legacy: encolar favoritos preexistentes sin resolver
+            val legacyPending = repository.getAllSavedLocationsSync()
+                .filter { isPendingGeocode(it) }
+                .map { fav ->
+                    GeocodeQueue(
+                        entityType = GeocodeQueue.TYPE_SAVED_LOCATION,
+                        entityId = fav.id,
+                        latitude = fav.latitude,
+                        longitude = fav.longitude
+                    )
+                }
+            if (legacyPending.isNotEmpty()) {
+                repository.enqueueGeocodeBatch(legacyPending)
             }
 
-            Log.i(TAG, "Iniciando geocodificación Wi-Fi de ${candidates.size} puntos pendientes.")
             var updatedCount = 0
+            val attemptedIds = HashSet<Long>()
 
-            for ((index, fav) in candidates.withIndex()) {
-                if (!isWifiConnected()) {
-                    Log.w(TAG, "Interrupción de Wi-Fi durante la geocodificación. Deteniendo proceso.")
+            while (isWifiConnected()) {
+                val batch = repository.getPendingGeocode(BATCH_SIZE)
+                    .filter { it.id !in attemptedIds }
+                if (batch.isEmpty()) {
+                    if (attemptedIds.isEmpty()) {
+                        Log.d(TAG, "No hay puntos pendientes en geocode_queue.")
+                    }
                     break
                 }
 
-                try {
-                    val details = geocoderUseCase.fetchLocationDetails(fav.latitude, fav.longitude)
-                    val fullAddress = details.first
-                    val country = details.second
-                    val city = details.third
+                Log.i(TAG, "Procesando lote de ${batch.size} elementos pendientes en geocode_queue.")
 
-                    val isResolvedAddress = fullAddress.isNotBlank() &&
-                        !fullAddress.startsWith("GPS:", ignoreCase = true) &&
-                        !fullAddress.contains("Desconocid", ignoreCase = true)
-                    val isResolvedCity = city.isNotBlank() &&
-                        !city.equals("Desconocida", ignoreCase = true) &&
-                        !city.equals("Desconocido", ignoreCase = true)
-                    val isResolvedCountry = country.isNotBlank() &&
-                        !country.equals("Desconocido", ignoreCase = true)
-
-                    val resolvedTitle: String? = when {
-                        isResolvedAddress -> {
-                            fullAddress.split(",").firstOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: fullAddress
-                        }
-                        isResolvedCity -> city
-                        isResolvedCountry -> country
-                        else -> null
+                for ((index, item) in batch.withIndex()) {
+                    if (!isWifiConnected()) {
+                        Log.w(TAG, "Interrupción de Wi-Fi durante la geocodificación. Deteniendo proceso.")
+                        break
                     }
 
-                    val finalName = if (hasGenericName(fav) && resolvedTitle != null) resolvedTitle else fav.name
-                    val finalAddress = if (hasUnresolvedAddress(fav) && isResolvedAddress) fullAddress else fav.address
-                    val finalCountry = if (hasUnresolvedCountry(fav) && isResolvedCountry) country else fav.country
-                    val finalCity = if (hasUnresolvedCity(fav) && isResolvedCity) city else fav.city
+                    attemptedIds.add(item.id)
 
-                    val updatedFav = fav.copy(
-                        name = finalName,
-                        address = finalAddress,
-                        country = finalCountry,
-                        city = finalCity
-                    )
-
-                    if (updatedFav != fav) {
-                        repository.updateSavedLocation(updatedFav)
-                        updatedCount++
-                        Log.i(
-                            TAG,
-                            "Punto #${fav.id} actualizado: título='$finalName', dirección='$finalAddress', lugar='$finalCity, $finalCountry'"
+                    try {
+                        val result = geocoderUseCase.resolveLocation(
+                            lat = item.latitude,
+                            lon = item.longitude,
+                            requireWifiOnly = true
                         )
-                    }
 
-                    if (index < candidates.lastIndex) {
-                        delay(GEOCODE_DELAY_MS)
+                        if (result == null) {
+                            repository.markGeocodeAttempt(item.id, "Sin respuesta de geocodificación")
+                            Log.w(
+                                TAG,
+                                "Sin resultado para ${item.entityType} #${item.entityId}; permanece pendiente en cola."
+                            )
+                        } else {
+                            when (item.entityType) {
+                                GeocodeQueue.TYPE_SAVED_LOCATION -> {
+                                    if (resolveSavedLocation(item, result)) {
+                                        updatedCount++
+                                    }
+                                }
+                                GeocodeQueue.TYPE_WAYPOINT -> {
+                                    if (resolveWaypoint(item, result)) {
+                                        updatedCount++
+                                    }
+                                }
+                                else -> {
+                                    Log.w(TAG, "Tipo de entidad desconocido en cola: ${item.entityType}; eliminando ítem #${item.id}.")
+                                    repository.removeFromGeocodeQueue(item.id)
+                                }
+                            }
+                        }
+
+                        if (index < batch.lastIndex) {
+                            delay(GEOCODE_DELAY_MS)
+                        }
+                    } catch (e: Exception) {
+                        repository.markGeocodeAttempt(item.id, e.message ?: "Error inesperado")
+                        Log.e(TAG, "Error geocodificando ${item.entityType} #${item.entityId}: ${e.message}")
                     }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error geocodificando favorito #${fav.id}: ${e.message}")
                 }
             }
 
@@ -182,6 +213,123 @@ class WifiGeocodeFavoritesUseCase(
         } finally {
             executionMutex.unlock()
         }
+    }
+
+    private suspend fun resolveSavedLocation(item: GeocodeQueue, result: GeocodeResult): Boolean {
+        val fav = repository.getSavedLocationById(item.entityId)
+        if (fav == null) {
+            repository.removeFromGeocodeQueue(item.id)
+            return false
+        }
+
+        val fullAddress = result.address.trim()
+        val city = result.city.trim()
+        val country = result.country.trim()
+
+        val isResolvedAddress = isValidResolvedValue(fullAddress)
+        val isResolvedCity = isValidResolvedValue(city)
+        val isResolvedCountry = isValidResolvedValue(country)
+
+        if (!isResolvedAddress && !isResolvedCity && !isResolvedCountry) {
+            repository.markGeocodeAttempt(item.id, "Datos insuficientes")
+            return false
+        }
+
+        val resolvedTitle: String? = when {
+            isResolvedAddress -> {
+                fullAddress.split(",").firstOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: fullAddress
+            }
+            isResolvedCity -> city
+            isResolvedCountry -> country
+            else -> null
+        }
+
+        val finalName = if (hasGenericName(fav) && resolvedTitle != null) resolvedTitle else fav.name
+        val finalAddress = if (hasUnresolvedAddress(fav) && isResolvedAddress) fullAddress else fav.address
+        val finalCountry = if (hasUnresolvedCountry(fav) && isResolvedCountry) country else fav.country
+        val finalCity = if (hasUnresolvedCity(fav) && isResolvedCity) city else fav.city
+
+        val updatedFav = fav.copy(
+            name = finalName,
+            address = finalAddress,
+            country = finalCountry,
+            city = finalCity
+        )
+
+        val changed = updatedFav != fav
+        if (changed) {
+            repository.updateSavedLocation(updatedFav)
+            Log.i(
+                TAG,
+                "Favorito #${fav.id} actualizado: título='$finalName', dirección='$finalAddress', lugar='$finalCity, $finalCountry'"
+            )
+        }
+
+        repository.markGeocodeResolved(
+            id = item.id,
+            address = fullAddress.takeIf { isResolvedAddress },
+            city = city.takeIf { isResolvedCity },
+            country = country.takeIf { isResolvedCountry }
+        )
+
+        return changed
+    }
+
+    private suspend fun resolveWaypoint(item: GeocodeQueue, result: GeocodeResult): Boolean {
+        val wp = repository.getWaypointById(item.entityId)
+        if (wp == null) {
+            repository.removeFromGeocodeQueue(item.id)
+            return false
+        }
+
+        val formattedLocation = result.formatFull()
+        if (!isValidResolvedValue(formattedLocation)) {
+            repository.markGeocodeAttempt(item.id, "Datos insuficientes")
+            return false
+        }
+
+        val resolvedTitle = result.address.split(",").firstOrNull()?.trim()
+            ?.takeIf { isValidResolvedValue(it) }
+            ?: result.city.takeIf { isValidResolvedValue(it) }
+            ?: result.country.takeIf { isValidResolvedValue(it) }
+            .orEmpty()
+
+        val finalName = if (hasGenericWaypointName(wp) && resolvedTitle.isNotBlank()) {
+            resolvedTitle
+        } else {
+            wp.name
+        }
+
+        val finalDescription = when {
+            wp.description.isBlank() ||
+                wp.description.startsWith("GPS:", ignoreCase = true) ||
+                wp.description.contains("Desconocid", ignoreCase = true) -> formattedLocation
+            wp.description.contains(formattedLocation, ignoreCase = true) -> wp.description
+            else -> "${wp.description} · $formattedLocation"
+        }
+
+        val updatedWp = wp.copy(
+            name = finalName,
+            description = finalDescription
+        )
+
+        val changed = updatedWp != wp
+        if (changed) {
+            repository.updateWaypoint(updatedWp)
+            Log.i(
+                TAG,
+                "Waypoint #${wp.id} actualizado: nombre='$finalName', descripción='$finalDescription'"
+            )
+        }
+
+        repository.markGeocodeResolved(
+            id = item.id,
+            address = result.address.takeIf { isValidResolvedValue(it) },
+            city = result.city.takeIf { isValidResolvedValue(it) },
+            country = result.country.takeIf { isValidResolvedValue(it) }
+        )
+
+        return changed
     }
 
     fun registerWifiCallback(onWifiAvailable: () -> Unit): ConnectivityManager.NetworkCallback? {

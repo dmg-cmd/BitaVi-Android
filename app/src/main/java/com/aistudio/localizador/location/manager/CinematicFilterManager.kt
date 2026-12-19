@@ -29,6 +29,9 @@ class CinematicFilterManager(
     private var lowSpeedStartTimestamp: Long? = null
     private var isAutoStopTriggered: Boolean = false
 
+    var lastComputedSpeedMps: Double = 0.0
+        private set
+
     fun reset() {
         currentProfile = KineticProfile.TERRESTRIAL
         refLatitude = null
@@ -40,6 +43,7 @@ class CinematicFilterManager(
         recentAccuracySamples.clear()
         lowSpeedStartTimestamp = null
         isAutoStopTriggered = false
+        lastComputedSpeedMps = 0.0
     }
 
     fun seedReferencePoint(lat: Double, lon: Double, timestamp: Long, altitudeMeters: Double = 0.0) {
@@ -51,6 +55,7 @@ class CinematicFilterManager(
         firstOverspeedRejectionTimestamp = null
         lowSpeedStartTimestamp = null
         isAutoStopTriggered = false
+        lastComputedSpeedMps = 0.0
     }
 
     fun evaluateAndProcess(
@@ -63,6 +68,7 @@ class CinematicFilterManager(
     ): Boolean {
         val lastLat = refLatitude ?: return run {
             seedReferencePoint(lat, lon, timestamp, altitudeMeters)
+            lastComputedSpeedMps = speed.toDouble()
             true
         }
         val lastLon = refLongitude ?: return true
@@ -149,6 +155,7 @@ class CinematicFilterManager(
         refLongitude = lon
         refTimestamp = timestamp
         refAltitude = altitudeMeters
+        lastComputedSpeedMps = calculatedSpeed
 
         return true
     }

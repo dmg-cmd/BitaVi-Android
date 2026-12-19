@@ -57,7 +57,7 @@ class ShortStopMarkManager @Inject constructor(
         managerScope.launch {
             try {
                 val details = geocoderUseCase.fetchLocationDetails(lat, lon)
-                shortStopAddress = details.first ?: ""
+                shortStopAddress = details?.first ?: ""
                 Log.d("BitaVi_ShortStop", """Fase I: Direccion pre-resuelta: $shortStopAddress""")
             } catch (e: Exception) {
                 Log.e("BitaVi_ShortStop", "Error al geocodificar la parada", e)

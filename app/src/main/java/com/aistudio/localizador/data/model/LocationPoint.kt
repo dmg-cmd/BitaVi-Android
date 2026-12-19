@@ -27,5 +27,6 @@ data class LocationPoint(
     @ColumnInfo(name = "longitude") val longitude: Double,
     @ColumnInfo(name = "altitude") val altitude: Double,
     @ColumnInfo(name = "speed") val speed: Float = 0f,
-    @ColumnInfo(name = "timestamp") val timestamp: Long
+    @ColumnInfo(name = "timestamp") val timestamp: Long,
+    @ColumnInfo(name = "accuracy") val accuracy: Float = 10.0f
 )
