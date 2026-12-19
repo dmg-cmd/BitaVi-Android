@@ -244,8 +244,8 @@ class BackupUseCase(
                             val colorVal = if (p.size > 10) p[10] else "#FFD700"
 
                             val details = geocoderUseCase.fetchLocationDetails(lat, lon)
-                            val countryVal = if (p.size > 11) p[11] else details.second
-                            val cityVal = if (p.size > 12) p[12] else details.third
+                            val countryVal = if (p.size > 11) p[11] else (details?.second ?: "Desconocido")
+                            val cityVal = if (p.size > 12) p[12] else (details?.third ?: "Desconocida")
                             val timestampVal = if (p.size > 13) p[13].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
 
                             SavedLocation(

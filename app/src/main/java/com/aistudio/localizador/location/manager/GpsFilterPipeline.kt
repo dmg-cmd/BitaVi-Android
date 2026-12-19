@@ -6,7 +6,8 @@ import com.aistudio.localizador.location.manager.TrackingSessionManager.BufferPo
 
 class GpsFilterPipeline(
     private val cinematicFilter: CinematicFilterManager,
-    private val stationaryAnchor: StationaryAnchorManager
+    private val stationaryAnchor: StationaryAnchorManager,
+    val stationaryMode: StationaryModeManager = StationaryModeManager()
 ) {
 
     fun processLocation(rawPoint: BufferPoint): BufferPoint? {
@@ -21,6 +22,27 @@ class GpsFilterPipeline(
 
         if (!isPointValid) return null
 
+        val isFlight = cinematicFilter.getCurrentProfile() == KineticProfile.FLIGHT
+        if (!isFlight) {
+            // Usar velocidad reportada antes de entrar en reposo para no bloquear
+            // la detección por jitter; si el chip reporta 0 pero hay desplazamiento
+            // real (>= 1.2 m/s) o ya existe centroide estacionario, usar la calculada.
+            val effectiveSpeedMps = when {
+                rawPoint.speed > 0f -> rawPoint.speed.toDouble()
+                stationaryMode.stationaryCenter.value != null -> cinematicFilter.lastComputedSpeedMps
+                cinematicFilter.lastComputedSpeedMps >= 1.2 -> cinematicFilter.lastComputedSpeedMps
+                else -> 0.0
+            }
+            val shouldPersist = stationaryMode.processSample(
+                lat = rawPoint.latitude,
+                lon = rawPoint.longitude,
+                accuracy = rawPoint.accuracy,
+                speedMps = effectiveSpeedMps,
+                timestampMs = rawPoint.timestamp
+            )
+            if (!shouldPersist) return null
+        }
+
         stationaryAnchor.processStationaryState(
             lat = rawPoint.latitude,
             lon = rawPoint.longitude,
@@ -28,14 +50,22 @@ class GpsFilterPipeline(
             timestamp = rawPoint.timestamp
         )
 
-        val resolvedCoordinate = stationaryAnchor.getResolvedCoordinate(
-            lat = rawPoint.latitude,
-            lon = rawPoint.longitude
-        )
+        // Prioridad de coordenadas: stationaryCenter > stationaryAnchor > rawPoint
+        val isCurrentlyStationary = !isFlight && stationaryMode.isStationary.value
+        val stationaryCenter = stationaryMode.stationaryCenter.value
+        val resolvedCoordinate = if (isCurrentlyStationary && stationaryCenter != null) {
+            stationaryCenter
+        } else {
+            stationaryAnchor.getResolvedCoordinate(
+                lat = rawPoint.latitude,
+                lon = rawPoint.longitude
+            )
+        }
 
         return rawPoint.copy(
             latitude = resolvedCoordinate.first,
-            longitude = resolvedCoordinate.second
+            longitude = resolvedCoordinate.second,
+            speed = if (isCurrentlyStationary) 0f else rawPoint.speed
         )
     }
 
@@ -46,6 +76,7 @@ class GpsFilterPipeline(
     fun reset() {
         cinematicFilter.reset()
         stationaryAnchor.reset()
+        stationaryMode.forceExitStationary()
     }
 
     fun shouldForceStop(location: Location): Boolean = stationaryAnchor.shouldForceStop(location)

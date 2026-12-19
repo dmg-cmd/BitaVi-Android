@@ -1,6 +1,7 @@
 package com.aistudio.localizador.data.repository
 
 import com.aistudio.localizador.data.db.RouteDao
+import com.aistudio.localizador.data.model.GeocodeQueue
 import com.aistudio.localizador.data.model.LocationPoint
 import com.aistudio.localizador.data.model.Route
 import com.aistudio.localizador.data.model.RouteFavoriteCrossRef
@@ -98,17 +99,23 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
 
                 if (isStationaryInPlace) {
                     if (points.isNotEmpty()) {
-                        val avgLat = points.map { it.latitude }.average()
-                        val avgLon = points.map { it.longitude }.average()
+                        // Centroide ponderado por precisión (1 / max(accuracy, 1.0))
+                        val totalWeight = points.sumOf { p -> 1.0 / maxOf(p.accuracy.toDouble(), 1.0) }
+                        val centroidLat = points.sumOf { p ->
+                            p.latitude * (1.0 / maxOf(p.accuracy.toDouble(), 1.0))
+                        } / totalWeight
+                        val centroidLon = points.sumOf { p ->
+                            p.longitude * (1.0 / maxOf(p.accuracy.toDouble(), 1.0))
+                        } / totalWeight
                         val durationMs = maxOf(0L, now - route.startTime)
                         recordOrAccumulateStopFavorite(
-                            latitude = avgLat,
-                            longitude = avgLon,
+                            latitude = centroidLat,
+                            longitude = centroidLon,
                             durationMs = durationMs,
                             timestamp = now
                         )
                     }
-                    // Purgar la ruta estacionaria para que NO figure como ruta en el historial
+                    // Purgar la ruta estacionaria y los puntos ruidosos intermedios
                     routeDao.deleteWaypointsForRoute(routeId)
                     routeDao.deleteLocationPointsForRoute(routeId)
                     routeDao.deleteRouteById(routeId)
@@ -173,7 +180,8 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         latitude: Double,
         longitude: Double,
         altitude: Double,
-        speed: Float
+        speed: Float,
+        accuracy: Float = 10.0f
     ) {
         val point = LocationPoint(
             routeId = routeId,
@@ -181,7 +189,8 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
             longitude = longitude,
             altitude = altitude,
             speed = speed,
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            accuracy = accuracy
         )
         routeDao.insertLocationPoint(point)
     }
@@ -207,7 +216,7 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         photoPath: String? = null,
         author: String = "",
         color: String = "#00FF00"
-    ) {
+    ): Long {
         val waypoint = Waypoint(
             routeId = routeId,
             name = name,
@@ -219,7 +228,27 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
             author = author,
             color = color
         )
-        routeDao.insertWaypoint(waypoint)
+        val insertedId = routeDao.insertWaypoint(waypoint)
+        if (insertedId > 0L &&
+            AppConstants.Geofencing.isWithinBounds(latitude, longitude) &&
+            needsWaypointGeocode(name, description)
+        ) {
+            routeDao.enqueueGeocode(
+                GeocodeQueue(
+                    entityType = GeocodeQueue.TYPE_WAYPOINT,
+                    entityId = insertedId.toInt(),
+                    latitude = latitude,
+                    longitude = longitude
+                )
+            )
+        }
+        return insertedId
+    }
+
+    suspend fun getWaypointById(id: Int): Waypoint? = routeDao.getWaypointById(id)
+
+    suspend fun updateWaypoint(waypoint: Waypoint) {
+        routeDao.updateWaypoint(waypoint)
     }
 
     fun getWaypointsFlow(routeId: Int): Flow<List<Waypoint>> {
@@ -280,8 +309,24 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
             color = effectiveColor,
             iconCategory = effectiveCategory
         )
-        return routeDao.insertSavedLocation(location)
+        val insertedId = routeDao.insertSavedLocation(location)
+        if (insertedId > 0L &&
+            AppConstants.Geofencing.isWithinBounds(latitude, longitude) &&
+            needsSavedLocationGeocode(name, address, city, country)
+        ) {
+            routeDao.enqueueGeocode(
+                GeocodeQueue(
+                    entityType = GeocodeQueue.TYPE_SAVED_LOCATION,
+                    entityId = insertedId.toInt(),
+                    latitude = latitude,
+                    longitude = longitude
+                )
+            )
+        }
+        return insertedId
     }
+
+    suspend fun getSavedLocationById(id: Int): SavedLocation? = routeDao.getSavedLocationById(id)
 
     suspend fun updateSavedLocation(location: SavedLocation) {
         routeDao.updateSavedLocation(location)
@@ -321,8 +366,36 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         routeDao.deleteAllLocationPoints()
         routeDao.deleteAllRoutes()
         routeDao.deleteAllSavedLocations()
+        routeDao.deleteAllGeocodeQueue()
         routeDao.cleanOrphanedRelations()
     }
+
+    // ─── Geocode Queue ───────────────────────────────────
+    suspend fun enqueueGeocode(item: GeocodeQueue): Long = routeDao.enqueueGeocode(item)
+
+    suspend fun enqueueGeocodeBatch(items: List<GeocodeQueue>): List<Long> =
+        routeDao.enqueueGeocodeBatch(items)
+
+    suspend fun getPendingGeocode(limit: Int = 20): List<GeocodeQueue> =
+        routeDao.getPendingGeocode(limit)
+
+    suspend fun markGeocodeAttempt(
+        id: Long,
+        error: String?,
+        attemptAt: Long = System.currentTimeMillis()
+    ) = routeDao.markGeocodeAttempt(id, error, attemptAt)
+
+    suspend fun markGeocodeResolved(
+        id: Long,
+        address: String?,
+        city: String?,
+        country: String?,
+        attemptAt: Long = System.currentTimeMillis()
+    ) = routeDao.markGeocodeResolved(id, address, city, country, attemptAt)
+
+    suspend fun removeFromGeocodeQueue(id: Long) = routeDao.removeFromGeocodeQueue(id)
+
+    suspend fun countPendingGeocode(): Int = routeDao.countPendingGeocode()
 
     suspend fun addFavoriteToRoute(routeId: Int, favoriteId: Int) {
         routeDao.addRouteFavoriteCrossRef(RouteFavoriteCrossRef(routeId = routeId, favoriteId = favoriteId))
@@ -384,12 +457,77 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
                 iconCategory = "AUTOMATIC"
             )
             val newId = routeDao.insertSavedLocation(newFav)
+            if (newId > 0L &&
+                AppConstants.Geofencing.isWithinBounds(latitude, longitude) &&
+                needsSavedLocationGeocode(newFav.name, newFav.address, newFav.city, newFav.country)
+            ) {
+                routeDao.enqueueGeocode(
+                    GeocodeQueue(
+                        entityType = GeocodeQueue.TYPE_SAVED_LOCATION,
+                        entityId = newId.toInt(),
+                        latitude = latitude,
+                        longitude = longitude
+                    )
+                )
+            }
             Log.i("RouteRepository", "Nuevo punto de parada registrado en Favoritos #$newId con duración $formattedDuration")
             return newFav.copy(id = newId.toInt())
         }
     }
 
     companion object {
+        private val GENERIC_STOP_NAME_REGEX = Regex("""^Parada\s+\d{4}.*""")
+
+        fun needsSavedLocationGeocode(
+            name: String,
+            address: String,
+            city: String,
+            country: String
+        ): Boolean {
+            val genericName = name.isBlank() ||
+                name.matches(GENERIC_STOP_NAME_REGEX) ||
+                name.startsWith("Parada", ignoreCase = true) ||
+                name.startsWith("Punto en Ruta", ignoreCase = true) ||
+                name.startsWith("GPS:", ignoreCase = true) ||
+                name.equals("Desconocido", ignoreCase = true) ||
+                name.equals("Desconocida", ignoreCase = true)
+
+            val missingAddress = address.isBlank() ||
+                address.startsWith("GPS:", ignoreCase = true) ||
+                address.contains("Desconocid", ignoreCase = true) ||
+                address.startsWith("Ubicacion en ruta", ignoreCase = true) ||
+                address.startsWith("Ubicación en ruta", ignoreCase = true) ||
+                address.startsWith("Sin dirección", ignoreCase = true) ||
+                address.startsWith("Sin direccion", ignoreCase = true)
+
+            val missingCity = city.isBlank() ||
+                city.equals("Desconocida", ignoreCase = true) ||
+                city.equals("Desconocido", ignoreCase = true) ||
+                city.equals("General", ignoreCase = true)
+
+            val missingCountry = country.isBlank() ||
+                country.equals("Desconocido", ignoreCase = true) ||
+                country.equals("Sin País", ignoreCase = true) ||
+                country.equals("Sin Pais", ignoreCase = true)
+
+            return genericName || missingAddress || missingCity || missingCountry
+        }
+
+        fun needsWaypointGeocode(name: String, description: String): Boolean {
+            val genericName = name.isBlank() ||
+                name.startsWith("GPS:", ignoreCase = true) ||
+                name.startsWith("Parada", ignoreCase = true) ||
+                name.startsWith("Waypoint", ignoreCase = true) ||
+                name.startsWith("Punto", ignoreCase = true) ||
+                name.contains("Desconocid", ignoreCase = true)
+
+            val missingDescription = description.isBlank() ||
+                description.startsWith("GPS:", ignoreCase = true) ||
+                description.contains("Desconocid", ignoreCase = true)
+
+            return genericName || missingDescription
+        }
+
         internal fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
             val earthRadiusMeters = 6371000.0
             val dLat = Math.toRadians(lat2 - lat1)

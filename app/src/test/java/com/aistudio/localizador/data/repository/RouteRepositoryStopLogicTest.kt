@@ -12,6 +12,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -163,5 +164,37 @@ class RouteRepositoryStopLogicTest {
         assertEquals(existingFav, result)
         coVerify(exactly = 0) { routeDao.insertSavedLocation(any()) }
         coVerify(exactly = 0) { routeDao.updateSavedLocation(any()) }
+    }
+
+    @Test
+    fun `stopActiveRoute_uses_accuracy_weighted_centroid_for_stationary_route`() = runTest {
+        val route = Route(id = 14, name = "Estacionaria Ponderada", startTime = 1_000L, isActive = true)
+        val pPreciso = LocationPoint(
+            id = 1, routeId = 14, latitude = -34.60370, longitude = -58.38160,
+            altitude = 20.0, speed = 0.0f, timestamp = 2_000L, accuracy = 2.0f
+        )
+        val pRuidoso = LocationPoint(
+            id = 2, routeId = 14, latitude = -34.60390, longitude = -58.38180,
+            altitude = 20.0, speed = 0.0f, timestamp = 8_000L, accuracy = 20.0f
+        )
+
+        coEvery { routeDao.getRouteById(14) } returns route
+        coEvery { routeDao.getLocationPointsForRoute(14) } returns listOf(pPreciso, pRuidoso)
+        coEvery { routeDao.getWaypointsForRoute(14) } returns emptyList()
+        coEvery { routeDao.getAllSavedLocations() } returns emptyList()
+        coEvery { routeDao.insertSavedLocation(any()) } returns 120L
+
+        val saved = repository.stopActiveRoute(routeId = 14, distanceMeters = 15.0)
+        assertFalse(saved)
+
+        val favSlot = slot<SavedLocation>()
+        coVerify(exactly = 1) { routeDao.insertSavedLocation(capture(favSlot)) }
+
+        val w1 = 1.0 / 2.0
+        val w2 = 1.0 / 20.0
+        val expectedLat = (pPreciso.latitude * w1 + pRuidoso.latitude * w2) / (w1 + w2)
+        val expectedLon = (pPreciso.longitude * w1 + pRuidoso.longitude * w2) / (w1 + w2)
+        assertEquals(expectedLat, favSlot.captured.latitude, 1e-8)
+        assertEquals(expectedLon, favSlot.captured.longitude, 1e-8)
     }
 }

@@ -12,11 +12,14 @@ data class NominatimAddressDto(
     @Json(name = "city") val city: String?,
     @Json(name = "town") val town: String?,
     @Json(name = "village") val village: String?,
+    @Json(name = "municipality") val municipality: String? = null,
     @Json(name = "suburb") val suburb: String?,
-    @Json(name = "road") val road: String?
+    @Json(name = "state") val state: String? = null,
+    @Json(name = "road") val road: String?,
+    @Json(name = "house_number") val houseNumber: String? = null
 ) {
     fun getBestCityName(): String? {
-        return city ?: town ?: village ?: suburb
+        return city ?: town ?: village ?: municipality ?: suburb ?: state
     }
 }
 

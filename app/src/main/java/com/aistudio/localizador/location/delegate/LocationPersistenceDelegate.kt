@@ -52,9 +52,10 @@ class LocationPersistenceDelegate @Inject constructor() {
         latitude: Double,
         longitude: Double,
         altitude: Double,
-        speed: Float
+        speed: Float,
+        accuracy: Float = 10.0f
     ) {
-        repo()?.addLocationPoint(routeId, latitude, longitude, altitude, speed)
+        repo()?.addLocationPoint(routeId, latitude, longitude, altitude, speed, accuracy)
     }
 
     suspend fun addLocationPoints(points: List<LocationPoint>) {

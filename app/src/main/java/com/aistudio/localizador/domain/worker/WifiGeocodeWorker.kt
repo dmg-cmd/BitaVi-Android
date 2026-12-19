@@ -43,9 +43,15 @@ class WifiGeocodeWorker(
             }
 
             val updatedCount = useCase.execute()
+            val hasPending = useCase.hasPendingLocations()
 
-            if (!useCase.isWifiConnected() && useCase.hasPendingLocations()) {
+            if (!useCase.isWifiConnected() && hasPending) {
                 Log.w(TAG, "Se perdió la conexión Wi-Fi durante el lote; reprogramando pendientes.")
+                return Result.retry()
+            }
+
+            if (hasPending && updatedCount == 0 && runAttemptCount < 3) {
+                Log.w(TAG, "Quedan elementos pendientes en geocode_queue tras el lote; reprogramando reintento.")
                 return Result.retry()
             }
 

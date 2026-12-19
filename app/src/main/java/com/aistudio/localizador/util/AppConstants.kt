@@ -44,6 +44,13 @@ object AppConstants {
         const val STATIONARY_ROUTE_MAX_RADIUS_METERS = 50.0
         const val STOP_FAVORITE_DEDUP_RADIUS_METERS = 60.0
         const val AUTO_START_ACCURACY_MULTIPLIER = 1.5
+        const val STATIONARY_ACCURACY_THRESHOLD_METERS = 30.0f
+        const val STATIONARY_MAX_DRIFT_METERS = 10.0
+        const val STATIONARY_CONFIRMATION_SAMPLES = 5
+        const val STATIONARY_CONFIRMATION_TIME_MS = 30_000L
+        const val STATIONARY_HYSTERESIS_EXIT_METERS = 25.0
+        const val STATIONARY_MIN_SPEED_MPS = 0.3
+        const val STATIONARY_HEARTBEAT_SUPPRESS_MS = 300_000L
     }
 
     object Map {

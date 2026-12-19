@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.aistudio.localizador.data.model.GeocodeQueue
 import com.aistudio.localizador.data.model.LocationPoint
 import com.aistudio.localizador.data.model.Route
 import com.aistudio.localizador.data.model.RouteFavoriteCrossRef
@@ -91,8 +92,14 @@ interface RouteDao {
     @Query("SELECT * FROM waypoints WHERE routeId = :routeId ORDER BY timestamp ASC")
     suspend fun getWaypointsForRoute(routeId: Int): List<Waypoint>
 
+    @Query("SELECT * FROM waypoints WHERE id = :id")
+    suspend fun getWaypointById(id: Int): Waypoint?
+
     @Insert
-    suspend fun insertWaypoint(waypoint: Waypoint)
+    suspend fun insertWaypoint(waypoint: Waypoint): Long
+
+    @Update
+    suspend fun updateWaypoint(waypoint: Waypoint)
 
     @Query("DELETE FROM waypoints WHERE routeId = :routeId")
     suspend fun deleteWaypointsForRoute(routeId: Int)
@@ -112,6 +119,9 @@ interface RouteDao {
 
     @Query("SELECT * FROM saved_locations WHERE id = :id")
     fun getSavedLocationByIdFlow(id: Int): Flow<SavedLocation?>
+
+    @Query("SELECT * FROM saved_locations WHERE id = :id")
+    suspend fun getSavedLocationById(id: Int): SavedLocation?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSavedLocation(location: SavedLocation): Long
@@ -161,4 +171,62 @@ interface RouteDao {
         "SELECT photoPath FROM saved_locations WHERE photoPath IS NOT NULL AND photoPath <> ''"
     )
     suspend fun getAllReferencedPhotoPaths(): List<String>
+
+    // ─── Geocode Queue ───────────────────────────────────
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueueGeocode(item: GeocodeQueue): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueueGeocodeBatch(items: List<GeocodeQueue>): List<Long>
+
+    @Query(
+        "SELECT * FROM geocode_queue " +
+        "WHERE (resolved_address IS NULL OR resolved_address = '') " +
+        "OR (resolved_city IS NULL OR resolved_city = '') " +
+        "OR (resolved_country IS NULL OR resolved_country = '') " +
+        "ORDER BY priority ASC, retry_count ASC, created_at ASC " +
+        "LIMIT :limit"
+    )
+    suspend fun getPendingGeocode(limit: Int = 20): List<GeocodeQueue>
+
+    @Query(
+        "UPDATE geocode_queue " +
+        "SET retry_count = retry_count + 1, last_error = :error, last_attempt_at = :attemptAt " +
+        "WHERE id = :id"
+    )
+    suspend fun markGeocodeAttempt(
+        id: Long,
+        error: String?,
+        attemptAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        "UPDATE geocode_queue " +
+        "SET resolved_address = COALESCE(:address, resolved_address), " +
+        "resolved_city = COALESCE(:city, resolved_city), " +
+        "resolved_country = COALESCE(:country, resolved_country), " +
+        "last_error = NULL, last_attempt_at = :attemptAt " +
+        "WHERE id = :id"
+    )
+    suspend fun markGeocodeResolved(
+        id: Long,
+        address: String?,
+        city: String?,
+        country: String?,
+        attemptAt: Long = System.currentTimeMillis()
+    )
+
+    @Query("DELETE FROM geocode_queue WHERE id = :id")
+    suspend fun removeFromGeocodeQueue(id: Long)
+
+    @Query(
+        "SELECT COUNT(*) FROM geocode_queue " +
+        "WHERE (resolved_address IS NULL OR resolved_address = '') " +
+        "OR (resolved_city IS NULL OR resolved_city = '') " +
+        "OR (resolved_country IS NULL OR resolved_country = '')"
+    )
+    suspend fun countPendingGeocode(): Int
+
+    @Query("DELETE FROM geocode_queue")
+    suspend fun deleteAllGeocodeQueue()
 }

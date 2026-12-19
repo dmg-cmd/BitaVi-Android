@@ -386,7 +386,12 @@ class RouteViewModel @Inject constructor(
         viewModelScope.launch {
             val finalLat = latitude ?: LocationService.latestLocation.value?.latitude
             val finalLon = longitude ?: LocationService.latestLocation.value?.longitude
-            if (finalLat != null && finalLon != null) repository.addWaypoint(routeId, name, description, finalLat, finalLon, photoPath, author, color)
+            if (finalLat != null && finalLon != null) {
+                repository.addWaypoint(routeId, name, description, finalLat, finalLon, photoPath, author, color)
+                if (RouteRepository.needsWaypointGeocode(name, description)) {
+                    wifiGeocodeScheduler.scheduleOnWifi()
+                }
+            }
         }
     }
 
@@ -644,8 +649,8 @@ class RouteViewModel @Inject constructor(
                 }
             } else comment
             val details = geocoderUseCase.fetchLocationDetails(latitude, longitude)
-            val country = details.second.ifBlank { "Desconocido" }
-            val city = details.third.ifBlank { "Desconocida" }
+            val country = details?.second?.ifBlank { "Desconocido" } ?: "Desconocido"
+            val city = details?.third?.ifBlank { "Desconocida" } ?: "Desconocida"
             repository.addSavedLocation(name, address, latitude, longitude, comment = finalComment, author, photoPath, phoneNumber, email, isContact, country, city, color, timestamp = finalTimestamp)
             if (country == "Desconocido" || city == "Desconocida" || address.isBlank() || address.startsWith("GPS:", ignoreCase = true)) {
                 wifiGeocodeScheduler.scheduleOnWifi()
@@ -668,11 +673,18 @@ class RouteViewModel @Inject constructor(
     fun refreshLocationDetails(location: SavedLocation, onResult: (SavedLocation) -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             val details = geocoderUseCase.fetchLocationDetails(location.latitude, location.longitude)
-            val country = details.second.ifBlank { "Desconocido" }
-            val city = details.third.ifBlank { "Desconocida" }
             val freshBase = repository.allSavedLocations.first().firstOrNull { it.id == location.id } ?: location
-            val updated = freshBase.copy(address = details.first, country = country, city = city)
-            repository.updateSavedLocation(updated)
+            val updated = if (details != null) {
+                val resolvedAddress = details.first.takeIf { it.isNotBlank() } ?: freshBase.address
+                val resolvedCountry = details.second.takeIf { it.isNotBlank() } ?: freshBase.country
+                val resolvedCity = details.third.takeIf { it.isNotBlank() } ?: freshBase.city
+                freshBase.copy(address = resolvedAddress, country = resolvedCountry, city = resolvedCity)
+            } else {
+                freshBase
+            }
+            if (updated != freshBase) {
+                repository.updateSavedLocation(updated)
+            }
             withContext(Dispatchers.Main) {
                 onResult(updated)
             }
@@ -703,8 +715,8 @@ class RouteViewModel @Inject constructor(
     fun fetchAddressForCoordinates(lat: Double, lon: Double) {
         viewModelScope.launch(Dispatchers.IO) {
             val details = geocoderUseCase.fetchLocationDetails(lat, lon)
-            currentAddress = details.first
-            selectedPointAddress = details.first
+            currentAddress = details?.first
+            selectedPointAddress = details?.first
         }
     }
 
@@ -713,8 +725,8 @@ class RouteViewModel @Inject constructor(
             try {
                 val details = geocoderUseCase.fetchLocationDetails(latitude, longitude)
                 withContext(Dispatchers.Main) {
-                    photoExtractedAddress = details.first
-                    Log.d("BitaVi_EXIF", "Dirección extraída de la foto: ${details.first}")
+                    photoExtractedAddress = details?.first
+                    Log.d("BitaVi_EXIF", "Dirección extraída de la foto: ${details?.first}")
                 }
             } catch (e: Exception) {
                 Log.e("BitaVi_EXIF", "Error al geocodificar coordenadas EXIF", e)
