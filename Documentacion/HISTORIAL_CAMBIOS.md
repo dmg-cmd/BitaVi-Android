@@ -1,3 +1,53 @@
+## [2026-12-21 23:50] Visibilidad de Notificación Persistente sin Auto-agrupamiento y Live Updates (v3.4.7-RC1)
+
+### Logro
+Se corrige la ocultación visual de la notificación persistente `1205` en Android 16/17 evitando su auto-agrupamiento bajo `watch_monitor_alerts`, solicitando `POST_NOTIFICATIONS` también desde `ActivityContractsCoordinator` y habilitando el soporte de notificaciones promocionadas (*Live Updates*) sin requerir `SYSTEM_ALERT_WINDOW`.
+
+### Detalles Técnicos
+- **`AndroidManifest.xml`:** Declaración de `android.permission.POST_PROMOTED_NOTIFICATIONS` (mantiene `0` referencias a `SYSTEM_ALERT_WINDOW`).
+- **`ActivityContractsCoordinator.kt`:** Solicitud en tiempo de ejecución de `Manifest.permission.POST_NOTIFICATIONS` en Android 13+.
+- **`LocationNotificationDelegate.kt`:** Asignación de grupos dedicados (`bitavi_watch_monitor` y `bitavi_proximity_alerts`) para que `1205` no quede auto-agrupada en `AUTOGROUP_SUMMARY`.
+- **`ServiceNotificationManager.kt`:** Extras `android.requestPromotedOngoing = true` y `android.shortCriticalText`, categoría `CATEGORY_NAVIGATION` durante rutas activas, y `setSilent(true)` restringido a API < 26 (en API 26+ el silencio lo impone el canal `location_tracking_channel_v2`).
+- **Sincronización de Versión:** Ascenso sincronizado a `v3.4.7-RC1` (`versionCode = 44`, `versionName = "3.4.7"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Compilación (`.\gradlew.bat :app:assembleDebug :app:compileDebugUnitTestKotlin`): `BUILD SUCCESSFUL` en 2m 4s (47 tareas, 0 errores, sin advertencias nuevas).
+- Manifiesto fusionado: `0` ocurrencias de `SYSTEM_ALERT_WINDOW`, `POST_PROMOTED_NOTIFICATIONS` presente, `versionName="3.4.7"`, `versionCode="44"`.
+- Verificación en vivo vía ADB en Pixel 9 Pro XL (Android 17 / SDK 37): `POST_PROMOTED_NOTIFICATIONS: granted=true`, `1205` sin auto-agrupamiento (`groupKey=0|com.aistudio.localizador.vqtspk|1205|null|10745`), `flags=...|FOREGROUND_SERVICE|PROMOTED_ONGOING`, promovida a **`section=3:3:OngoingSectioner` (posición `[0]`)** y **primer ícono visible** en `NotificationIconsViewData` (`ic_status_active_dot`).
+
+## [2026-12-21 22:50] Mosaico de Ajustes Rápidos BitaViTileService sin Permisos de Overlay (v3.4.6-RC1)
+
+### Logro
+Se añade un botón nativo en la barra de Ajustes Rápidos de Android (`BitaViTileService`) que muestra en tiempo real si BitaVi está grabando ruta, activa en espera o inactiva, abriendo `MainActivity` al tocarlo sin detener la grabación accidentalmente y sin requerir `SYSTEM_ALERT_WINDOW`.
+
+### Detalles Técnicos
+- **`BitaViTileService.kt`:** Implementación de `TileService` con suscripción reactiva a `LocationService.isTracking` y `LocationService.elapsedTimeSeconds` mientras la cortina está abierta, estados visuales diferenciados (*Grabando*, *En espera*, *Inactiva*), uso de `startActivityAndCollapse(PendingIntent)` en Android 14+ (API 34+) y `unlockAndRun` en pantalla bloqueada. Incluye `requestUpdate()` y `requestAddTile()` con `StatusBarManager.requestAddTileService(...)` para Android 13+.
+- **`AndroidManifest.xml` y `strings.xml`:** Registro de `BitaViTileService` con `android.permission.BIND_QUICK_SETTINGS_TILE` (permiso de firma del sistema, sin permisos de usuario ni overlays) y etiqueta `quick_tile_label`.
+- **`LocationService.kt`:** Invocación a `BitaViTileService.requestUpdate(applicationContext)` en los cambios de ciclo de vida y estado (`onCreate`, `startPassiveTracking`, `startTracking`, `pauseTracking`, `stopTracking`, `shutdownService`, `onDestroy`).
+- **`MainScaffoldContainer.kt`:** Opción *"Botón en Ajustes Rápidos"* visible en Android 13+ dentro del panel lateral de ajustes con soporte de scroll vertical.
+- **Sincronización de Versión:** Ascenso sincronizado a `v3.4.6-RC1` (`versionCode = 43`, `versionName = "3.4.6"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Compilación y manifiesto (`.\gradlew.bat :app:processDebugMainManifest :app:compileDebugKotlin :app:compileDebugUnitTestKotlin`): `BUILD SUCCESSFUL` (26 tareas, 0 errores, 0 advertencias en `compileDebugKotlin` y `compileDebugUnitTestKotlin`).
+- Auditoría del manifiesto fusionado y `manifest-merger-debug-report.txt`: `0` ocurrencias de `SYSTEM_ALERT_WINDOW`, `versionName="3.4.6"`, `versionCode="43"`, y `com.aistudio.localizador.location.BitaViTileService` registrado con `android.permission.BIND_QUICK_SETTINGS_TILE` y acción `QS_TILE`.
+
+## [2026-12-21 15:45] Eliminación de SYSTEM_ALERT_WINDOW y Notificación Persistente Silenciosa IMPORTANCE_DEFAULT (v3.4.5-RC1)
+
+### Logro
+Se elimina por completo el permiso `android.permission.SYSTEM_ALERT_WINDOW` y el overlay flotante `TopStatusOverlayManager.kt` para evitar bloqueos por protección anti-tapjacking en apps bancarias, garantizando visibilidad continua en la barra de estado mediante una notificación persistente silenciosa con `IMPORTANCE_DEFAULT`.
+
+### Detalles Técnicos
+- **`AndroidManifest.xml`:** Eliminación de `<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />` (ninguna dependencia de terceros lo hereda).
+- **`TopStatusOverlayManager.kt`:** Eliminado del proyecto.
+- **`LocationService.kt`, `MainActivity.kt` y `ActivityContractsCoordinator.kt`:** Eliminación de `topStatusOverlayManager`, `isAppInForeground`, `setAppInForeground()`, `refreshTopOverlay()`, constante `CHANNEL_ID` sin uso y `checkAndRequestTopStatusOverlayOnce()`. En `ensureForeground()` se preserva la notificación de grabación con su cronómetro activo si `_isTracking.value && routeStartTimeMillis > 0L`.
+- **`ServiceNotificationManager.kt`:** Migración al canal `location_tracking_channel_v2` (eliminando `location_tracking_channel` para aplicar cambios en dispositivos existentes) con `NotificationManager.IMPORTANCE_DEFAULT`, `setSound(null, null)`, `enableVibration(false)`, `enableLights(false)`, `setShowBadge(false)`, `setPriority(NotificationCompat.PRIORITY_DEFAULT)` y `setSilent(true)`, conservando el cronómetro nativo (`setUsesChronometer(true)`) en rutas activas.
+- **Sincronización de Versión:** Ascenso sincronizado a `v3.4.5-RC1` (`versionCode = 42`, `versionName = "3.4.5"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Compilación y manifiesto (`.\gradlew.bat :app:processDebugMainManifest :app:compileDebugKotlin :app:compileDebugUnitTestKotlin`): `BUILD SUCCESSFUL` (26 tareas, 0 errores, sin advertencias nuevas en los archivos modificados).
+- Auditoría del manifiesto fusionado y `manifest-merger-debug-report.txt`: `0` ocurrencias de `SYSTEM_ALERT_WINDOW`.
+- Búsqueda residual en `app/src`: `0` referencias a `SYSTEM_ALERT_WINDOW`, `canDrawOverlays`, `ACTION_MANAGE_OVERLAY_PERMISSION`, `TYPE_APPLICATION_OVERLAY`, `TopStatusOverlayManager`, `setAppInForeground`, `refreshTopOverlay` ni `overlay_permission_prompted`.
+
 ## [2026-12-19 01:20] Cola Persistente de Geocodificación, Modo Estacionario sin Deriva y Conectores de Fotos Sincronizados (v3.4.4-RC1)
 
 ### Logro

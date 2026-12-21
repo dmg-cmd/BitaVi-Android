@@ -157,7 +157,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        LocationService.setAppInForeground(true)
         ensureAutoModePassiveService()
         biometricSessionManager.onAppForegrounded()
         triggerBiometricCheck()
@@ -182,7 +181,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        LocationService.setAppInForeground(false)
         biometricSessionManager.onAppBackgrounded()
     }
 

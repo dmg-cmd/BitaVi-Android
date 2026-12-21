@@ -1,6 +1,7 @@
 package com.aistudio.localizador.ui.container
 
 import android.content.SharedPreferences
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
@@ -33,6 +36,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,6 +83,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aistudio.localizador.R
+import com.aistudio.localizador.location.BitaViTileService
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.UiEvent
 import com.aistudio.localizador.ui.dialogs.ApiKeyDialog
@@ -249,6 +254,9 @@ fun MainScaffoldContainer(
         gesturesEnabled = currentRoute in NavRoutes.baseRoutes,
         drawerContent = {
             ModalDrawerSheet {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                 Spacer(Modifier.height(12.dp))
                 AgenviajeDrawerHeader()
                 HorizontalDivider()
@@ -358,6 +366,20 @@ fun MainScaffoldContainer(
                             }
                         }
                     }
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    NavigationDrawerItem(
+                        label = { Text("Botón en Ajustes Rápidos") },
+                        selected = false,
+                        icon = { Icon(Icons.Default.Widgets, null) },
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            BitaViTileService.requestAddTile(context) { message ->
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    )
                 }
 
                 NavigationDrawerItem(
@@ -488,9 +510,10 @@ fun MainScaffoldContainer(
                     }
                 )
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
                 HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
+                }
             }
         }
     ) {

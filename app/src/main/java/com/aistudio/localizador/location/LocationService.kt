@@ -46,7 +46,6 @@ import com.aistudio.localizador.location.manager.DepartureWatcherManager
 import com.aistudio.localizador.location.manager.ActivityModeManager
 import com.aistudio.localizador.location.manager.AutoTrackingManager
 import com.aistudio.localizador.location.manager.ShortStopMarkManager
-import com.aistudio.localizador.location.manager.TopStatusOverlayManager
 import com.aistudio.localizador.location.manager.ProximityBleManager
 import com.google.android.gms.location.*
 import dagger.hilt.android.AndroidEntryPoint
@@ -135,7 +134,6 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
 
     companion object {
         private const val TAG = "LocationService"
-        private const val CHANNEL_ID = "location_tracking_channel"
         private const val NOTIFICATION_ID = 1205
 
         // Filtro de ruido GPS inteligente (valores centralizados en AppConstants)
@@ -179,17 +177,8 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             lastUserActivityTimeMillis = System.currentTimeMillis()
         }
 
-        // Estado de visibilidad de la app para el indicador superior flotante
-        @Volatile
-        private var isAppInForeground: Boolean = false
-
         @Volatile
         private var activeInstance: LocationService? = null
-
-        fun setAppInForeground(inForeground: Boolean) {
-            isAppInForeground = inForeground
-            activeInstance?.refreshTopOverlay()
-        }
 
         fun isServiceActive(): Boolean = activeInstance != null
 
@@ -216,12 +205,10 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         val kineticProfile = _kineticProfile.asStateFlow()
     }
 
-    private lateinit var topStatusOverlayManager: TopStatusOverlayManager
-
     override fun onCreate() {
         super.onCreate()
         activeInstance = this
-        topStatusOverlayManager = TopStatusOverlayManager(applicationContext)
+        BitaViTileService.requestUpdate(applicationContext)
         // 🛡️ Obtención simétrica de clave de descifrado para SQLCipher en segundo plano
         val dbPassphrase = try {
             val masterKey = MasterKey.Builder(this, AppConstants.Preferences.MASTER_KEY_ALIAS)
@@ -375,7 +362,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        refreshTopOverlay()
+        BitaViTileService.requestUpdate(applicationContext)
 
         // Anclar geocerca de salida si tenemos coordenada de reposo
         _latestLocation.value?.let { loc ->
@@ -428,7 +415,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        refreshTopOverlay()
+        BitaViTileService.requestUpdate(applicationContext)
 
         serviceScope.launch {
             // Si la ruta ya existía, recuperamos su distancia histórica para continuar acumulando
@@ -780,7 +767,6 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                 val now = System.currentTimeMillis()
                 val elapsed = (now - startTimeMillis) / 1000L
                 _elapsedTimeSeconds.value = elapsed
-                refreshTopOverlay()
 
                 // COMPROBACIÓN 1: Inactividad (15 minutos) - SOLO SI EL USUARIO QUIERE AUTO-MODE
                 val isAutoModeActive = sharedPrefs.getBoolean("auto_mode", false)
@@ -881,7 +867,6 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     filterPipeline.reset()
                     _elapsedTimeSeconds.value = 0L
                     _currentDistanceMeters.value = 0.0
-                    refreshTopOverlay()
                     startPassiveTracking()
                 }
             } else {
@@ -991,6 +976,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         watchHeartbeatJob?.cancel()
         isSignalLost = false
         _isTracking.value = false
+        BitaViTileService.requestUpdate(applicationContext)
         shortStopMarkManager.resetEvaluation()
         // 🛡️ DOBLE CANDADO ATÓMICO: Reinicio inmediato y síncrono de velocidad y estado
         _currentActivityMode.value = ActivityMode.STOPPED
@@ -1025,6 +1011,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             // Reiniciar estados una vez confirmado el guardado
             withContext(Dispatchers.Main) {
                 _isTracking.value = false
+                BitaViTileService.requestUpdate(applicationContext)
                 sessionManager.stopSession()
                 _currentRouteId.value = null
                 lastPersistedLocation = null
@@ -1045,8 +1032,7 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
                     Log.i(TAG, "Modo automático inactivo al detener ruta: apagando servicio en limpio (0% batería).")
                     shutdownService()
                 } else {
-                    // Modo automático activo: vigilar salidas y volver al punto verde
-                    refreshTopOverlay()
+                    // Modo automático activo: vigilar salidas y volver a espera pasiva
                     startPassiveTracking()
                 }
             }
@@ -1111,15 +1097,27 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
             }
             withContext(Dispatchers.Main) {
                 _isTracking.value = false
-                topStatusOverlayManager.hideAndRelease()
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                BitaViTileService.requestUpdate(applicationContext)
                 stopSelf()
             }
         }
     }
 
     private fun ensureForeground() {
-        val notification = notificationDelegate.buildNotification(getString(R.string.notification_service_title), getString(R.string.notification_service_description))
+        val notification = if (_isTracking.value && routeStartTimeMillis > 0L) {
+            notificationDelegate.buildNotification(
+                title = activeRouteName.ifBlank { getString(R.string.notification_service_title) },
+                content = "Grabando ruta...",
+                isTracking = true,
+                startTimeMillis = routeStartTimeMillis
+            )
+        } else {
+            notificationDelegate.buildNotification(
+                getString(R.string.notification_service_title),
+                getString(R.string.notification_service_description)
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else {
@@ -1138,23 +1136,11 @@ class LocationService : Service(), AutoTrackingManager.AutoTrackingListener, Pro
         return null
     }
 
-    private fun refreshTopOverlay() {
-        if (!::topStatusOverlayManager.isInitialized) return
-        topStatusOverlayManager.updateState(
-            serviceAlive = true,
-            appInForeground = isAppInForeground,
-            isTracking = _isTracking.value,
-            elapsedSeconds = _elapsedTimeSeconds.value
-        )
-    }
-
     override fun onDestroy() {
         if (activeInstance === this) {
             activeInstance = null
         }
-        if (::topStatusOverlayManager.isInitialized) {
-            topStatusOverlayManager.hideAndRelease()
-        }
+        BitaViTileService.requestUpdate(applicationContext)
         activityModeManager.reset()
         timerJob?.cancel()
         watchdogJob?.cancel()

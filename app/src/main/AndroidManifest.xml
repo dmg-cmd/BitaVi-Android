@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Notificaciones promocionadas / Live Updates (Android 16+) para mantener el estado visible sin overlays -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -24,7 +26,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Permiso para reconocimiento de actividad física (Android 10+) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -55,6 +56,24 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
+
+        <!-- Mosaico de Ajustes Rápidos para estado en vivo y acceso rápido a BitaVi -->
+        <service
+            android:name=".location.BitaViTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_status_active_dot"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
 
         <!-- Receptor de transiciones de actividad física (ActivityRecognition) -->
         <receiver

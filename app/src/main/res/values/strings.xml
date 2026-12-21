@@ -4,4 +4,5 @@
     <string name="drawer_subtitle_header">Bitácora Táctica de Viaje</string>
     <string name="notification_service_title">BiTaVi activo</string>
     <string name="notification_service_description">Monitoreando tu bitácora de viaje en segundo plano&#8230;</string>
+    <string name="quick_tile_label">BitaVi</string>
 </resources>

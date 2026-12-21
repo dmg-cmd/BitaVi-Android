@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.aistudio.localizador.MainActivity
 import com.aistudio.localizador.R
@@ -15,7 +16,8 @@ import com.aistudio.localizador.location.LocationService
 class ServiceNotificationManager(private val context: Context) {
 
     companion object {
-        const val CHANNEL_ID = "location_tracking_channel"
+        const val CHANNEL_ID = "location_tracking_channel_v2"
+        private const val LEGACY_CHANNEL_ID = "location_tracking_channel"
         const val NOTIFICATION_ID = 1205
     }
 
@@ -23,10 +25,16 @@ class ServiceNotificationManager(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = context.getString(R.string.notification_service_title)
             val descriptionText = context.getString(R.string.notification_service_description)
-            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
-                description = descriptionText
-            }
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            // Eliminar el canal anterior para que el cambio a IMPORTANCE_DEFAULT silencioso aplique al actualizar
+            notificationManager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+            val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = descriptionText
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                setShowBadge(false)
+            }
             notificationManager.createNotificationChannel(channel)
         }
     }
@@ -47,6 +55,13 @@ class ServiceNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val promotedExtras = Bundle().apply {
+            putBoolean("android.requestPromotedOngoing", true)
+            if (!isTracking || startTimeMillis <= 0L) {
+                putString("android.shortCriticalText", if (isTracking) "Ruta" else "BitaVi")
+            }
+        }
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
@@ -55,10 +70,15 @@ class ServiceNotificationManager(private val context: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setCategory(if (isTracking) NotificationCompat.CATEGORY_NAVIGATION else NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addExtras(promotedExtras)
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setSilent(true)
+        }
 
         if (isTracking) {
             val stopIntent = Intent(context, LocationService::class.java).apply {

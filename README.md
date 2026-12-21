@@ -1,4 +1,4 @@
-# BitaVi — Bitácora Táctica de Rutas & IA (`v3.4.4`)
+# BitaVi — Bitácora Táctica de Rutas & IA (`v3.4.7`)
 
 [![Compilar y Publicar APK (BitaVi)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml/badge.svg)](https://github.com/dmg-cmd/BitaVi-Android/actions/workflows/build-apk.yml)
 [![Descargar último APK](https://img.shields.io/github/v/release/dmg-cmd/BitaVi-Android?include_prereleases&label=Descargar%20APK&color=2ea44f)](https://github.com/dmg-cmd/BitaVi-Android/releases/latest)

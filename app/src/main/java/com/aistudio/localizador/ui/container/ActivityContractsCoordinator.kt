@@ -55,6 +55,13 @@ class ActivityContractsCoordinator(
             }
         }
 
+    private val notificationPermissionLauncher: ActivityResultLauncher<String> =
+        activity.registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { _ ->
+            // El servicio degrada sin bloquearse si el usuario deniega las notificaciones.
+        }
+
     /**
      * Solicita permisos de forma escalonada al iniciar la aplicación.
      */
@@ -73,36 +80,15 @@ class ActivityContractsCoordinator(
             }
         }
 
-        // 3. Permiso opcional para el indicador superior en segundo plano (punto verde / tiempo)
-        val overlayDialogShown = checkAndRequestTopStatusOverlayOnce()
+        // 3. Permiso de notificaciones en tiempo de ejecución (Android 13+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
 
         // 4. Exención de optimización de batería para evitar cortes de GPS en segundo plano
-        if (!overlayDialogShown) {
-            checkAndRequestBatteryExemptionOnce()
-        }
-    }
-
-    private fun checkAndRequestTopStatusOverlayOnce(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)) return false
-        val prefs = PreferenceManager.getDefaultSharedPreferences(activity)
-        if (prefs.getBoolean("overlay_permission_prompted", false)) return false
-
-        prefs.edit { putBoolean("overlay_permission_prompted", true) }
-        AlertDialog.Builder(activity)
-            .setTitle("Indicador superior de actividad")
-            .setMessage("Para ver un pequeño punto verde arriba cuando BitaVi está activo en segundo plano (y el tiempo del trayecto en curso), habilita 'Mostrar sobre otras aplicaciones'.")
-            .setPositiveButton("Habilitar") { _, _ ->
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${activity.packageName}")
-                )
-                try {
-                    activity.startActivity(intent)
-                } catch (_: Exception) { }
-            }
-            .setNegativeButton("Ahora no", null)
-            .show()
-        return true
+        checkAndRequestBatteryExemptionOnce()
     }
 
     private fun checkAndRequestBatteryExemptionOnce() {
