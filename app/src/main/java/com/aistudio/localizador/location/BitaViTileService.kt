@@ -91,7 +91,7 @@ class BitaViTileService : TileService() {
         when {
             isTracking -> {
                 tile.state = Tile.STATE_ACTIVE
-                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_tracking)
+                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_play)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.label = baseLabel
                     tile.subtitle = if (elapsedSeconds > 0L) {
@@ -108,7 +108,7 @@ class BitaViTileService : TileService() {
             }
             isServiceActive -> {
                 tile.state = Tile.STATE_ACTIVE
-                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_active_dot)
+                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_paused)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.label = baseLabel
                     tile.subtitle = "En espera"
@@ -121,7 +121,7 @@ class BitaViTileService : TileService() {
             }
             else -> {
                 tile.state = Tile.STATE_INACTIVE
-                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_active_dot)
+                tile.icon = Icon.createWithResource(this, R.drawable.ic_status_paused)
                 tile.label = baseLabel
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     tile.subtitle = "Inactiva"
@@ -193,7 +193,7 @@ class BitaViTileService : TileService() {
             }
             val componentName = ComponentName(context.applicationContext, BitaViTileService::class.java)
             val label = context.getString(R.string.quick_tile_label)
-            val icon = Icon.createWithResource(context, R.drawable.ic_status_active_dot)
+            val icon = Icon.createWithResource(context, R.drawable.ic_status_paused)
             statusBarManager.requestAddTileService(
                 componentName,
                 label,

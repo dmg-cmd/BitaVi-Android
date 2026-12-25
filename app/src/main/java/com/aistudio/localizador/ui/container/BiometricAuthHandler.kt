@@ -9,6 +9,9 @@ import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.aistudio.localizador.data.model.AiProvider
+import com.aistudio.localizador.data.model.AiSettingsSnapshot
+import com.aistudio.localizador.data.repository.AiConfigStorage
 import com.aistudio.localizador.domain.usecase.BiometricAuthUseCase
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.security.BiometricSessionManager
@@ -150,29 +153,38 @@ class BiometricAuthHandler(
     }
 
     /**
+     * Carga de forma segura la configuración multi-proveedor de IA desde EncryptedSharedPreferences
+     * (incluyendo migración automática desde `groq_api_key_v2` hacia el perfil Groq).
+     */
+    fun loadAiSettings(encryptedPrefs: SharedPreferences, viewModel: RouteViewModel) {
+        val snapshot = AiConfigStorage.load(encryptedPrefs)
+        viewModel.updateAiSettings(snapshot)
+    }
+
+    /**
+     * Guarda de forma segura la configuración multi-proveedor de IA en EncryptedSharedPreferences.
+     */
+    fun saveAiSettings(
+        encryptedPrefs: SharedPreferences,
+        viewModel: RouteViewModel,
+        snapshot: AiSettingsSnapshot
+    ) {
+        AiConfigStorage.saveSnapshot(encryptedPrefs, snapshot)
+        viewModel.updateAiSettings(snapshot)
+    }
+
+    /**
      * Carga de forma segura la clave de Groq almacenada en EncryptedSharedPreferences.
      */
     fun loadGroqApiKey(encryptedPrefs: SharedPreferences, viewModel: RouteViewModel) {
-        val iv = encryptedPrefs.getString(AppConstants.Preferences.GROQ_API_KEY_IV_KEY, null)
-        val apiKey = if (iv == null) {
-            encryptedPrefs.getString(AppConstants.Preferences.GROQ_API_KEY_KEY, null)
-        } else {
-            encryptedPrefs.edit { remove(AppConstants.Preferences.GROQ_API_KEY_KEY) }
-            null
-        }
-        if (apiKey != null) {
-            viewModel.updateGroqApiKey(apiKey)
-        }
+        loadAiSettings(encryptedPrefs, viewModel)
     }
 
     /**
      * Guarda la clave de Groq de forma segura en EncryptedSharedPreferences.
      */
     fun saveGroqApiKey(encryptedPrefs: SharedPreferences, viewModel: RouteViewModel, newKey: String) {
-        encryptedPrefs.edit {
-            putString(AppConstants.Preferences.GROQ_API_KEY_KEY, newKey)
-            remove(AppConstants.Preferences.GROQ_API_KEY_IV_KEY)
-        }
+        AiConfigStorage.saveProviderApiKey(encryptedPrefs, AiProvider.GROQ, newKey)
         viewModel.updateGroqApiKey(newKey)
     }
 }

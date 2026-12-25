@@ -42,6 +42,10 @@ object RetrofitClient {
         groqRetrofit.create(GroqApi::class.java)
     }
 
+    val openAiCompatibleApi: OpenAiCompatibleApi by lazy {
+        groqRetrofit.create(OpenAiCompatibleApi::class.java)
+    }
+
     val geminiApi: GeminiApi by lazy {
         geminiRetrofit.create(GeminiApi::class.java)
     }

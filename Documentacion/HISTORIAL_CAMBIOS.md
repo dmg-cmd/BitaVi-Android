@@ -1,3 +1,35 @@
+## [2026-12-22 01:10] Cliente de IA Multi-Proveedor Compatible con OpenAI y Prueba de Conexión (v3.4.9-RC1)
+
+### Logro
+Se refactoriza el cliente de análisis de rutas para admitir múltiples proveedores compatibles con OpenAI (`POST {baseUrl}/chat/completions`) con claves y modelos independientes cifrados en el dispositivo, selector en Ajustes y botón de **"Probar conexión"**.
+
+### Detalles Técnicos
+- **Nuevos componentes:** `AiProviderConfig.kt` (Grok xAI, Groq, OpenRouter, Google Gemini OpenAI-compat y Personalizado), `AiConfigStorage.kt` (almacenamiento aislado en `EncryptedSharedPreferences` con migración transparente desde `groq_api_key_v2` hacia Groq), `OpenAiCompatibleApi.kt` y `OpenAiChatClient.kt` (normalización de URL, cabecera `Authorization: Bearer` opcional en servidor local, mapeo claro de errores HTTP `400/401/402/403/404/429` y red, y método `testConnection`).
+- **Red local segura:** `res/xml/network_security_config.xml` con tráfico HTTPS obligatorio globalmente y HTTP permitido únicamente para hosts locales (`localhost`, `127.0.0.1`, `10.0.2.2`, `.local`, `.lan`, `.home.arpa`).
+- **UI y ViewModel:** `RouteViewModel.kt`, `BiometricAuthHandler.kt`, `MainActivity.kt`, `ApiKeyDialog.kt`, `MainScaffoldContainer.kt` y `DetailScreen.kt` (se elimina la restricción `startsWith("gsk_")` para renovación de clave del proveedor activo).
+- **Pruebas y Sincronización de Versión:** Nuevo `OpenAiChatClientTest.kt` y actualización de `AnalyzeRouteAiUseCaseTest.kt`; ascenso sincronizado a `v3.4.9-RC1` (`versionCode = 46`, `versionName = "3.4.9"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Compilación y tests unitarios (`.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --tests "com.aistudio.localizador.domain.usecase.OpenAiChatClientTest" --tests "com.aistudio.localizador.domain.usecase.AnalyzeRouteAiUseCaseTest"`): `BUILD SUCCESSFUL` (58 tareas, 0 errores; todos los tests aprobados). Recompilación final `:app:assembleDebug` tras migrar `MenuAnchorType` a `ExposedDropdownMenuAnchorType`: `BUILD SUCCESSFUL` en 57 s con 0 advertencias en `compileDebugKotlin`.
+- Manifiesto fusionado: `0` ocurrencias de `SYSTEM_ALERT_WINDOW`, `POST_PROMOTED_NOTIFICATIONS` presente, `networkSecurityConfig` vinculado, `versionName="3.4.9"`, `versionCode="46"`.
+- Instalación vía ADB en Pixel 9 Pro XL (`48201FDAS001L5`): `Success` (`versionCode=46`, `versionName=3.4.9`, `0` ocurrencias de `SYSTEM_ALERT_WINDOW`).
+
+## [2026-12-22 00:22] Íconos de Pausa/Reproducción y Acentos Ámbar/Verde en Notificación y Mosaico (v3.4.8-RC1)
+
+### Logro
+Se diferencian visualmente los estados en espera y grabando tanto en la barra de estado monocroma como en la notificación desplegada y el mosaico de Ajustes Rápidos, manteniendo `POST_PROMOTED_NOTIFICATIONS`, los grupos separados y el cronómetro, sin `SYSTEM_ALERT_WINDOW`.
+
+### Detalles Técnicos
+- **Nuevos vectores (`res/drawable/`):** `ic_status_paused.xml` (pausa `||`) e `ic_status_play.xml` (reproducción `▶`), blancos sobre fondo transparente (`24dp x 24dp`).
+- **`ServiceNotificationManager.kt`:** Uso de `ic_status_paused` + acento ámbar `#EAB308` en espera (`isTracking = false`) e `ic_status_play` + acento verde `#22C55E` grabando (`isTracking = true`), preservando `location_tracking_channel_v2`, `PROMOTED_ONGOING`, `shortCriticalText`, `CATEGORY_NAVIGATION`/`CATEGORY_SERVICE` y cronómetro activo.
+- **`BitaViTileService.kt` y `AndroidManifest.xml`:** Reutilización de `ic_status_paused` e `ic_status_play` en el mosaico de Ajustes Rápidos para coherencia visual total con la barra superior.
+- **Pruebas y Sincronización de Versión:** Nuevo `ServiceNotificationManagerTest.kt` (Robolectric) validando ambos estados; ascenso sincronizado a `v3.4.8-RC1` (`versionCode = 45`, `versionName = "3.4.8"`) en `app/build.gradle.kts`, `TopBarLocalizador.kt`, `BrandWatermark.kt` y `README.md`.
+
+### Verificación
+- Compilación y test unitario (`.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest --tests "com.aistudio.localizador.location.manager.ServiceNotificationManagerTest"`): `BUILD SUCCESSFUL` en 3m 35s (58 tareas, 0 errores, sin advertencias en Kotlin; ambos tests de pausa/reproducción aprobados).
+- Manifiesto fusionado: `0` ocurrencias de `SYSTEM_ALERT_WINDOW`, `POST_PROMOTED_NOTIFICATIONS` presente, `versionName="3.4.8"`, `versionCode="45"`.
+- Verificación en vivo vía ADB en Pixel 9 Pro XL (Android 17 / SDK 37): notificación `1205` con `icon=0x7f0800bc` (`ic_status_paused`), `color=0xffeab308`, `alpha=1.0`, `visibleState=ICON`, `PROMOTED_ONGOING`, `groupKey=0|com.aistudio.localizador.vqtspk|1205|null|10745` y `section=3:3:OngoingSectioner` (posición `[0]`).
+
 ## [2026-12-21 23:50] Visibilidad de Notificación Persistente sin Auto-agrupamiento y Live Updates (v3.4.7-RC1)
 
 ### Logro

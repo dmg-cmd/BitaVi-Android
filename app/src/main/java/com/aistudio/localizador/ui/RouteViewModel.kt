@@ -12,13 +12,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.localizador.data.model.AiProvider
+import com.aistudio.localizador.data.model.AiRuntimeConfig
+import com.aistudio.localizador.data.model.AiSettingsSnapshot
 import com.aistudio.localizador.data.model.LocationPoint
 import com.aistudio.localizador.data.model.Route
 import com.aistudio.localizador.data.model.SavedLocation
 import com.aistudio.localizador.data.model.Waypoint
 import com.aistudio.localizador.data.repository.RouteRepository
+import com.aistudio.localizador.domain.usecase.AiMissingKeyException
 import com.aistudio.localizador.domain.usecase.AnalyzeRouteAiUseCase
 import com.aistudio.localizador.domain.usecase.ApiKeyExpiredException
+import com.aistudio.localizador.domain.usecase.OpenAiChatClient
 import com.aistudio.localizador.domain.usecase.CalculateRouteMetricsUseCase
 import com.aistudio.localizador.domain.usecase.PurgeOrphanPhotosUseCase
 import com.aistudio.localizador.domain.usecase.WifiGeocodeFavoritesUseCase
@@ -86,6 +91,13 @@ sealed class AiAnalysisState {
     data class Error(val message: String) : AiAnalysisState()
 }
 
+sealed class AiConnectionTestState {
+    object Idle : AiConnectionTestState()
+    object Testing : AiConnectionTestState()
+    data class Success(val message: String) : AiConnectionTestState()
+    data class Error(val message: String) : AiConnectionTestState()
+}
+
 sealed class DetailAction {
     data object ShowSheet : DetailAction()
     data class ShowEditDialog(val currentName: String) : DetailAction()
@@ -102,6 +114,7 @@ class RouteViewModel @Inject constructor(
     private val photoManager: PhotoManager,
     private val extractPhotoLocationUseCase: ExtractPhotoLocationUseCase,
     private val analyzeRouteAiUseCase: AnalyzeRouteAiUseCase,
+    private val openAiChatClient: OpenAiChatClient,
     private val geminiAiUseCase: GeminiAiUseCase,
     private val routeExportUseCase: RouteExportUseCase,
     private val backupUseCase: BackupUseCase,
@@ -211,12 +224,16 @@ class RouteViewModel @Inject constructor(
         private set
     var isBiometricEnabled by mutableStateOf(false)
         private set
+    var aiSettings by mutableStateOf(AiSettingsSnapshot())
+        private set
     var groqApiKey by mutableStateOf<String?>(null)
         private set
     var geminiApiKey by mutableStateOf<String?>(null)
         private set
     private val _aiAnalysisState = MutableStateFlow<AiAnalysisState>(AiAnalysisState.Idle)
     val aiAnalysisState: StateFlow<AiAnalysisState> = _aiAnalysisState.asStateFlow()
+    private val _aiConnectionTestState = MutableStateFlow<AiConnectionTestState>(AiConnectionTestState.Idle)
+    val aiConnectionTestState: StateFlow<AiConnectionTestState> = _aiConnectionTestState.asStateFlow()
     var favAnalysisState by mutableStateOf<AiAnalysisState>(AiAnalysisState.Idle)
         private set
     var isImporting by mutableStateOf(false)
@@ -340,8 +357,30 @@ class RouteViewModel @Inject constructor(
         prefsManager.setDefaultLocation(lat, lon)
     }
 
-    fun updateGroqApiKey(key: String) { groqApiKey = key }
+    fun updateGroqApiKey(key: String) {
+        groqApiKey = key
+        val currentGroq = aiSettings.profileFor(AiProvider.GROQ).copy(apiKey = key)
+        aiSettings = aiSettings.copy(
+            profiles = aiSettings.profiles + (AiProvider.GROQ to currentGroq)
+        )
+    }
+
     fun updateGeminiApiKey(key: String) { geminiApiKey = key }
+
+    fun updateAiSettings(snapshot: AiSettingsSnapshot) {
+        aiSettings = snapshot
+        groqApiKey = snapshot.profileFor(AiProvider.GROQ).apiKey.takeIf { it.isNotBlank() }
+        _aiAnalysisState.value = AiAnalysisState.Idle
+    }
+
+    fun updateActiveProviderApiKey(newKey: String) {
+        val active = aiSettings.activeProvider
+        val updatedProfile = aiSettings.profileFor(active).copy(apiKey = newKey.trim())
+        val updatedSnapshot = aiSettings.copy(
+            profiles = aiSettings.profiles + (active to updatedProfile)
+        )
+        updateAiSettings(updatedSnapshot)
+    }
 
 
     fun updateStrokeWidth(w: Float) {
@@ -758,27 +797,47 @@ class RouteViewModel @Inject constructor(
     // ─── AI Analysis ──────────────────────────────────────────────
 
     fun analyzeRouteWithAI(routeId: Int) {
-        val key = groqApiKey
-        if (key.isNullOrBlank()) { _aiAnalysisState.value = AiAnalysisState.MissingKey; return }
+        val config = aiSettings.activeProfile().toRuntimeConfig()
+        if (config.provider.requiresApiKey && config.apiKey.isBlank()) {
+            _aiAnalysisState.value = AiAnalysisState.MissingKey
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _aiAnalysisState.value = AiAnalysisState.Loading
-            val result = analyzeRouteAiUseCase(key, routeId)
+            val result = analyzeRouteAiUseCase(config, routeId)
             if (result.isSuccess) {
                 _aiAnalysisState.value = AiAnalysisState.Success(result.getOrThrow())
             } else {
                 val error = result.exceptionOrNull()
-                if (error is ApiKeyExpiredException) {
-                    _aiAnalysisState.value = AiAnalysisState.ExpiredKey
-                } else {
-                    _aiAnalysisState.value = AiAnalysisState.Error(error?.message ?: "Error de conexión.")
+                when (error) {
+                    is AiMissingKeyException -> _aiAnalysisState.value = AiAnalysisState.MissingKey
+                    is ApiKeyExpiredException -> _aiAnalysisState.value = AiAnalysisState.ExpiredKey
+                    else -> _aiAnalysisState.value = AiAnalysisState.Error(error?.message ?: "Error de conexión.")
                 }
             }
         }
     }
 
+    fun testAiConnection(config: AiRuntimeConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _aiConnectionTestState.value = AiConnectionTestState.Testing
+            val result = openAiChatClient.testConnection(config)
+            _aiConnectionTestState.value = if (result.isSuccess) {
+                AiConnectionTestState.Success(result.getOrThrow())
+            } else {
+                AiConnectionTestState.Error(
+                    result.exceptionOrNull()?.message ?: "Error desconocido al probar conexión."
+                )
+            }
+        }
+    }
+
+    fun resetAiConnectionTestState() {
+        _aiConnectionTestState.value = AiConnectionTestState.Idle
+    }
+
     fun updateApiKey(newKey: String) {
-        groqApiKey = newKey
-        _aiAnalysisState.value = AiAnalysisState.Idle
+        updateActiveProviderApiKey(newKey)
     }
 
     fun resetAiState() {

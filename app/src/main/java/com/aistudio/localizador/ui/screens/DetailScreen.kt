@@ -53,7 +53,8 @@ fun DetailScreen(
     onBack: () -> Unit,
     onExperienceMap: (Int) -> Unit,
     onAnalytics: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveActiveApiKey: ((String) -> Unit)? = null
 ) {
     val route by viewModel.selectedDetailRoute.collectAsState()
     val points by viewModel.selectedDetailPoints.collectAsState()
@@ -179,7 +180,7 @@ fun DetailScreen(
                                     Icon(Icons.Default.VpnKey, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "\u26a0\ufe0f Configure su API Key en el men\u00fa de Ajustes.",
+                                        "\u26a0\ufe0f Configure la API Key para ${viewModel.aiSettings.activeProvider.displayName} en Ajustes.",
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -187,6 +188,7 @@ fun DetailScreen(
                             }
                         }
                         is AiAnalysisState.ExpiredKey -> {
+                            val activeProviderName = viewModel.aiSettings.activeProvider.displayName
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                                 modifier = Modifier.fillMaxWidth()
@@ -196,7 +198,7 @@ fun DetailScreen(
                                         Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            "\u26a0\ufe0f Su API Key ha vencido o se qued\u00f3 sin cr\u00e9ditos.",
+                                            "\u26a0\ufe0f La API Key de $activeProviderName es inv\u00e1lida o expir\u00f3.",
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                             style = MaterialTheme.typography.bodyMedium
                                         )
@@ -212,7 +214,7 @@ fun DetailScreen(
                                         OutlinedTextField(
                                             value = newKey,
                                             onValueChange = { newKey = it },
-                                            label = { Text("Nueva API Key (gsk_...)") },
+                                            label = { Text("Nueva API Key ($activeProviderName)") },
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth()
                                         )
@@ -221,9 +223,11 @@ fun DetailScreen(
                                             TextButton(onClick = { editing = false }) { Text("Cancelar") }
                                             Spacer(Modifier.width(8.dp))
                                             Button(
-                                                enabled = newKey.startsWith("gsk_"),
+                                                enabled = newKey.isNotBlank(),
                                                 onClick = {
-                                                    viewModel.updateApiKey(newKey)
+                                                    val cleanKey = newKey.trim()
+                                                    onSaveActiveApiKey?.invoke(cleanKey)
+                                                        ?: viewModel.updateActiveProviderApiKey(cleanKey)
                                                     editing = false
                                                     viewModel.analyzeRouteWithAI(routeId)
                                                 }

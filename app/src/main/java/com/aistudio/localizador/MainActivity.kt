@@ -124,10 +124,10 @@ class MainActivity : FragmentActivity() {
         // 6. Solicitud escalonada de permisos
         contractsCoordinator.checkAndRequestInitialPermissions()
 
-        // 7. Carga reactiva de API Key Groq desde almacenamiento cifrado
+        // 7. Carga reactiva de configuración multi-proveedor de IA desde almacenamiento cifrado
         lifecycleScope.launch {
             lifecycle.withStateAtLeast(Lifecycle.State.RESUMED) {
-                biometricAuthHandler.loadGroqApiKey(encryptedPrefs, viewModel)
+                biometricAuthHandler.loadAiSettings(encryptedPrefs, viewModel)
             }
         }
 

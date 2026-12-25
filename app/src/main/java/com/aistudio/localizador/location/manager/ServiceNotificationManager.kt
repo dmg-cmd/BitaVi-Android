@@ -19,6 +19,8 @@ class ServiceNotificationManager(private val context: Context) {
         const val CHANNEL_ID = "location_tracking_channel_v2"
         private const val LEGACY_CHANNEL_ID = "location_tracking_channel"
         const val NOTIFICATION_ID = 1205
+        private const val COLOR_TRACKING_GREEN = 0xFF22C55E.toInt()
+        private const val COLOR_PAUSED_AMBER = 0xFFEAB308.toInt()
     }
 
     private fun createNotificationChannel() {
@@ -65,8 +67,8 @@ class ServiceNotificationManager(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(content)
-            .setSmallIcon(if (isTracking) R.drawable.ic_status_tracking else R.drawable.ic_status_active_dot)
-            .setColor(0xFF22C55E.toInt())
+            .setSmallIcon(if (isTracking) R.drawable.ic_status_play else R.drawable.ic_status_paused)
+            .setColor(if (isTracking) COLOR_TRACKING_GREEN else COLOR_PAUSED_AMBER)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)

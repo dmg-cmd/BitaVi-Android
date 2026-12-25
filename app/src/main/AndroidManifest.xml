@@ -46,6 +46,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Localizador">
@@ -61,7 +62,7 @@
         <service
             android:name=".location.BitaViTileService"
             android:exported="true"
-            android:icon="@drawable/ic_status_active_dot"
+            android:icon="@drawable/ic_status_paused"
             android:label="@string/quick_tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

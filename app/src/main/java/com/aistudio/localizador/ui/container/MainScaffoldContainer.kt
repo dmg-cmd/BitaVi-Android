@@ -83,6 +83,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aistudio.localizador.R
+import com.aistudio.localizador.data.repository.AiConfigStorage
 import com.aistudio.localizador.location.BitaViTileService
 import com.aistudio.localizador.ui.RouteViewModel
 import com.aistudio.localizador.ui.UiEvent
@@ -173,9 +174,6 @@ fun MainScaffoldContainer(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
 
-    var tempKey by remember { mutableStateOf(viewModel.groqApiKey ?: "") }
-    var keyVisible by remember { mutableStateOf(false) }
-
     // Estados para la ubicación predeterminada
     var tempLat by remember { mutableStateOf(viewModel.defaultLatitude.toString()) }
     var tempLon by remember { mutableStateOf(viewModel.defaultLongitude.toString()) }
@@ -262,12 +260,21 @@ fun MainScaffoldContainer(
                 HorizontalDivider()
 
                 NavigationDrawerItem(
-                    label = { Text("Configuración de IA (Groq)") },
+                    label = {
+                        Column {
+                            Text("Configuración de IA")
+                            Text(
+                                text = viewModel.aiSettings.activeProvider.displayName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     selected = false,
                     icon = { Icon(Icons.Default.VpnKey, null) },
                     onClick = {
                         scope.launch { drawerState.close() }
-                        tempKey = viewModel.groqApiKey ?: ""
+                        viewModel.resetAiConnectionTestState()
                         showApiKeyDialog = true
                     }
                 )
@@ -519,23 +526,30 @@ fun MainScaffoldContainer(
     ) {
         // --- DIÁLOGOS DE AJUSTES ---
         if (showApiKeyDialog) {
+            val connectionTestState by viewModel.aiConnectionTestState.collectAsState()
             ApiKeyDialog(
-                apiKey = tempKey,
-                keyVisible = keyVisible,
-                onApiKeyChange = { tempKey = it },
-                onToggleVisibility = { keyVisible = !keyVisible },
-                onSaveClick = {
-                    encryptedPrefs.edit {
-                        putString(AppConstants.Preferences.GROQ_API_KEY_KEY, tempKey)
-                        remove(AppConstants.Preferences.GROQ_API_KEY_IV_KEY)
-                    }
-                    viewModel.updateGroqApiKey(tempKey)
+                initialSettings = viewModel.aiSettings,
+                connectionTestState = connectionTestState,
+                onTestConnection = { runtimeConfig ->
+                    viewModel.testAiConnection(runtimeConfig)
+                },
+                onResetTestState = {
+                    viewModel.resetAiConnectionTestState()
+                },
+                onSaveSettings = { updatedSnapshot ->
+                    AiConfigStorage.saveSnapshot(encryptedPrefs, updatedSnapshot)
+                    viewModel.updateAiSettings(updatedSnapshot)
+                    viewModel.resetAiConnectionTestState()
                     showApiKeyDialog = false
-                    Toast.makeText(context, "API Key guardada con éxito", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        "IA configurada: ${updatedSnapshot.activeProvider.displayName}",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 },
                 onDismiss = {
+                    viewModel.resetAiConnectionTestState()
                     showApiKeyDialog = false
-                    keyVisible = false
                 }
             )
         }
@@ -814,7 +828,15 @@ fun MainScaffoldContainer(
                             routeId = routeId,
                             onBack = { navController.popBackStack() },
                             onExperienceMap = { id -> navController.navigate(NavRoutes.experienceMap(id)) },
-                            onAnalytics = { id -> navController.navigate(NavRoutes.routeAnalytics(id)) }
+                            onAnalytics = { id -> navController.navigate(NavRoutes.routeAnalytics(id)) },
+                            onSaveActiveApiKey = { newKey ->
+                                AiConfigStorage.saveProviderApiKey(
+                                    encryptedPrefs = encryptedPrefs,
+                                    provider = viewModel.aiSettings.activeProvider,
+                                    apiKey = newKey
+                                )
+                                viewModel.updateActiveProviderApiKey(newKey)
+                            }
                         )
                     }
                     composable(

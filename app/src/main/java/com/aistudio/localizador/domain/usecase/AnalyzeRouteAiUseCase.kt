@@ -1,20 +1,38 @@
 package com.aistudio.localizador.domain.usecase
 
-import com.aistudio.localizador.data.api.RetrofitClient
+import com.aistudio.localizador.data.api.ChatMessage
+import com.aistudio.localizador.data.model.AiProvider
+import com.aistudio.localizador.data.model.AiRuntimeConfig
 import com.aistudio.localizador.data.repository.RouteRepository
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-class ApiKeyExpiredException : Exception("API Key ha expirado o no tiene fondos")
+class ApiKeyExpiredException(
+    message: String = "API Key ha expirado o no tiene fondos"
+) : Exception(message)
 
 @Singleton
 class AnalyzeRouteAiUseCase @Inject constructor(
-    private val repository: RouteRepository
+    private val repository: RouteRepository,
+    private val chatClient: OpenAiChatClient
 ) {
-    private val groqApi = RetrofitClient.groqApi
-
+    /**
+     * Sobrecarga de compatibilidad que delega usando el perfil por defecto de Groq.
+     */
     suspend operator fun invoke(apiKey: String, routeId: Int): Result<String> {
+        return invoke(
+            config = AiRuntimeConfig(
+                provider = AiProvider.GROQ,
+                baseUrl = AiProvider.GROQ.defaultBaseUrl,
+                apiKey = apiKey,
+                model = AiProvider.GROQ.defaultModel
+            ),
+            routeId = routeId
+        )
+    }
+
+    suspend operator fun invoke(config: AiRuntimeConfig, routeId: Int): Result<String> {
         return try {
             val route = repository.getRouteById(routeId)
                 ?: return Result.failure(IllegalStateException("Ruta no encontrada"))
@@ -47,28 +65,15 @@ class AnalyzeRouteAiUseCase @Inject constructor(
                 appendLine("4. Maximo 2 parrafos tecnicos.")
             }
 
-            val request = com.aistudio.localizador.data.api.GroqRequest(
-                messages = listOf(
-                    com.aistudio.localizador.data.api.GroqMessage(
-                        "system",
-                        "Eres un sistema de analisis tecnico de telemetria y geomatica. Tu tono es seco, profesional y basado estrictamente en datos numericos y geograficos."
-                    ),
-                    com.aistudio.localizador.data.api.GroqMessage("user", promptText)
-                )
+            val messages = listOf(
+                ChatMessage(
+                    role = "system",
+                    content = "Eres un sistema de analisis tecnico de telemetria y geomatica. Tu tono es seco, profesional y basado estrictamente en datos numericos y geograficos."
+                ),
+                ChatMessage(role = "user", content = promptText)
             )
 
-            val response = groqApi.generateContent("Bearer " + apiKey.trim(), request)
-            if (response.isSuccessful) {
-                val content = response.body()?.choices?.firstOrNull()?.message?.content
-                    ?: "Respuesta vacia."
-                Result.success(content)
-            } else if (response.code() == 401) {
-                Result.failure(ApiKeyExpiredException())
-            } else {
-                Result.failure(Exception("Error API: " + response.code()))
-            }
-        } catch (e: ApiKeyExpiredException) {
-            Result.failure(e)
+            chatClient.sendChatCompletion(config = config, messages = messages)
         } catch (e: Exception) {
             Result.failure(e)
         }
