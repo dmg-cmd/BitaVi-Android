@@ -4,6 +4,7 @@ import android.util.Log
 import com.aistudio.localizador.data.db.RouteDao
 import com.aistudio.localizador.data.model.LocationPoint
 import com.aistudio.localizador.data.model.Route
+import com.aistudio.localizador.data.model.RouteFavoriteCrossRef
 import com.aistudio.localizador.data.model.SavedLocation
 import com.aistudio.localizador.data.model.Waypoint
 import io.mockk.clearAllMocks
@@ -46,7 +47,7 @@ class RouteRepositoryStopLogicTest {
     }
 
     @Test
-    fun `stopActiveRoute_purges_stationary_route_with_gps_jitter_and_keeps_existing_point_untouched`() = runTest {
+    fun `stopActiveRoute_purges_stationary_route_with_gps_jitter_and_updates_existing_point_average`() = runTest {
         val route = Route(id = 10, name = "Auto-Ruta 2026-12-17", startTime = 1_000L, isActive = true)
         // Puntos en zigzag dentro de ~15 m del origen
         val pts = listOf(
@@ -69,7 +70,17 @@ class RouteRepositoryStopLogicTest {
         coEvery { routeDao.getWaypointsForRoute(10) } returns emptyList()
         coEvery { routeDao.getAllSavedLocations() } returns listOf(existingFav)
 
-        val saved = repository.stopActiveRoute(routeId = 10, distanceMeters = 65.0)
+        val autoStop = RouteRepository.AutoStopSummary(
+            latitude = -34.60374,
+            longitude = -58.38161,
+            durationMs = 300_000L,
+            timestamp = 301_000L
+        )
+        val saved = repository.stopActiveRoute(
+            routeId = 10,
+            distanceMeters = 65.0,
+            autoStopSummary = autoStop
+        )
 
         assertFalse("Una ruta estacionaria con jitter GPS no debe guardarse como ruta", saved)
         coVerify(exactly = 1) { routeDao.deleteWaypointsForRoute(10) }
@@ -77,7 +88,12 @@ class RouteRepositoryStopLogicTest {
         coVerify(exactly = 1) { routeDao.deleteRouteById(10) }
         coVerify(exactly = 1) { routeDao.cleanOrphanedRelations() }
         coVerify(exactly = 0) { routeDao.insertSavedLocation(any()) }
-        coVerify(exactly = 0) { routeDao.updateSavedLocation(any()) }
+        val updatedSlot = slot<SavedLocation>()
+        coVerify(exactly = 1) { routeDao.updateSavedLocation(capture(updatedSlot)) }
+        assertTrue(updatedSlot.captured.comment.contains("Mi punto original"))
+        assertTrue(updatedSlot.captured.comment.contains("5 min 00 seg"))
+        assertEquals(300_000L, RouteRepository.extractDurationMsFromComment(updatedSlot.captured.comment))
+        coVerify(exactly = 0) { routeDao.addRouteFavoriteCrossRef(any()) }
         coVerify(exactly = 0) { routeDao.updateRoute(any()) }
     }
 
@@ -141,29 +157,123 @@ class RouteRepositoryStopLogicTest {
     }
 
     @Test
-    fun `recordOrAccumulateStopFavorite_does_not_modify_existing_favorite_within_60m`() = runTest {
+    fun `recordOrAccumulateStopFavorite_averages_duration_and_counts_stops_within_60m`() = runTest {
         val existingFav = SavedLocation(
             id = 77,
             name = "Oficina",
             address = "Av. Corrientes 1000",
             latitude = -34.60370,
             longitude = -58.38160,
-            comment = "Comentario original intacto",
+            comment = "Nota manual del usuario\n⏱️ Tiempo de parada: 5 min 00 seg",
             timestamp = 12345L
         )
         coEvery { routeDao.getAllSavedLocations() } returns listOf(existingFav)
 
-        // ~35 m al norte
-        val result = repository.recordOrAccumulateStopFavorite(
+        // Segunda parada (~35 m al norte) de 10 min -> promedio 7 min 30 seg (2 paradas)
+        val second = repository.recordOrAccumulateStopFavorite(
             latitude = -34.60338,
             longitude = -58.38160,
-            durationMs = 300_000L,
+            durationMs = 600_000L,
+            timestamp = 500_000L
+        )
+
+        assertEquals(77, second.id)
+        assertEquals("Oficina", second.name)
+        assertTrue(second.comment.startsWith("Nota manual del usuario\n"))
+        assertTrue(second.comment.contains("Promedio de parada: 7 min 30 seg (2 paradas)"))
+        assertEquals(450_000L, RouteRepository.extractDurationMsFromComment(second.comment))
+        assertEquals(2, RouteRepository.extractStopCountFromComment(second.comment))
+
+        // Tercera parada de 15 min -> promedio (7.5*2 + 15)/3 = 10 min 00 seg (3 paradas)
+        coEvery { routeDao.getAllSavedLocations() } returns listOf(second)
+        val third = repository.recordOrAccumulateStopFavorite(
+            latitude = -34.60350,
+            longitude = -58.38160,
+            durationMs = 900_000L,
             timestamp = 999_999L
         )
 
-        assertEquals(existingFav, result)
+        assertTrue(third.comment.contains("Promedio de parada: 10 min 00 seg (3 paradas)"))
+        assertEquals(600_000L, RouteRepository.extractDurationMsFromComment(third.comment))
+        assertEquals(3, RouteRepository.extractStopCountFromComment(third.comment))
         coVerify(exactly = 0) { routeDao.insertSavedLocation(any()) }
-        coVerify(exactly = 0) { routeDao.updateSavedLocation(any()) }
+        coVerify(exactly = 2) { routeDao.updateSavedLocation(any()) }
+    }
+
+    @Test
+    fun `stopActiveRoute_real_route_with_autoStopSummary_saves_favorite_with_real_stop_duration_and_links_crossref`() = runTest {
+        val routeStart = 1_000L
+        val route = Route(id = 20, name = "Viaje Oficina", startTime = routeStart, isActive = true)
+        val pts = listOf(
+            LocationPoint(id = 1, routeId = 20, latitude = -34.60370, longitude = -58.38160, altitude = 20.0, speed = 4.0f, timestamp = 2_000L),
+            LocationPoint(id = 2, routeId = 20, latitude = -34.60600, longitude = -58.38160, altitude = 20.0, speed = 0.0f, timestamp = 2_700_000L)
+        )
+        val autoStop = RouteRepository.AutoStopSummary(
+            latitude = -34.60602,
+            longitude = -58.38161,
+            durationMs = 300_000L, // 5 min reales de parada (no 45 min totales de ruta)
+            addressHint = "Av. 9 de Julio 500",
+            timestamp = 2_701_000L
+        )
+
+        coEvery { routeDao.getRouteById(20) } returns route
+        coEvery { routeDao.getLocationPointsForRoute(20) } returns pts
+        coEvery { routeDao.getWaypointsForRoute(20) } returns emptyList()
+        coEvery { routeDao.getAllSavedLocations() } returns emptyList()
+        coEvery { routeDao.insertSavedLocation(any()) } returns 88L
+
+        val saved = repository.stopActiveRoute(
+            routeId = 20,
+            distanceMeters = 260.0,
+            activityMode = "STOPPED",
+            autoStopSummary = autoStop
+        )
+
+        assertTrue(saved)
+        coVerify(exactly = 1) { routeDao.updateRoute(any()) }
+        val favSlot = slot<SavedLocation>()
+        coVerify(exactly = 1) { routeDao.insertSavedLocation(capture(favSlot)) }
+        assertEquals(autoStop.latitude, favSlot.captured.latitude, 1e-8)
+        assertEquals(autoStop.longitude, favSlot.captured.longitude, 1e-8)
+        assertEquals(300_000L, RouteRepository.extractDurationMsFromComment(favSlot.captured.comment))
+        coVerify(exactly = 1) {
+            routeDao.addRouteFavoriteCrossRef(RouteFavoriteCrossRef(routeId = 20, favoriteId = 88))
+        }
+    }
+
+    @Test
+    fun `stopActiveRoute_stationary_route_with_autoStopSummary_uses_stop_duration_instead_of_route_duration`() = runTest {
+        val route = Route(id = 21, name = "Estacionaria Larga", startTime = 1_000L, isActive = true)
+        val pts = listOf(
+            LocationPoint(id = 1, routeId = 21, latitude = -34.60370, longitude = -58.38160, altitude = 20.0, speed = 0.0f, timestamp = 2_000L)
+        )
+        val autoStop = RouteRepository.AutoStopSummary(
+            latitude = -34.60371,
+            longitude = -58.38162,
+            durationMs = 300_000L,
+            timestamp = 3_600_000L
+        )
+
+        coEvery { routeDao.getRouteById(21) } returns route
+        coEvery { routeDao.getLocationPointsForRoute(21) } returns pts
+        coEvery { routeDao.getWaypointsForRoute(21) } returns emptyList()
+        coEvery { routeDao.getAllSavedLocations() } returns emptyList()
+        coEvery { routeDao.insertSavedLocation(any()) } returns 91L
+
+        val saved = repository.stopActiveRoute(
+            routeId = 21,
+            distanceMeters = 5.0,
+            autoStopSummary = autoStop
+        )
+
+        assertFalse(saved)
+        val favSlot = slot<SavedLocation>()
+        coVerify(exactly = 1) { routeDao.insertSavedLocation(capture(favSlot)) }
+        assertEquals(autoStop.latitude, favSlot.captured.latitude, 1e-8)
+        assertEquals(autoStop.longitude, favSlot.captured.longitude, 1e-8)
+        assertEquals(300_000L, RouteRepository.extractDurationMsFromComment(favSlot.captured.comment))
+        coVerify(exactly = 0) { routeDao.addRouteFavoriteCrossRef(any()) }
+        coVerify(exactly = 1) { routeDao.deleteRouteById(21) }
     }
 
     @Test

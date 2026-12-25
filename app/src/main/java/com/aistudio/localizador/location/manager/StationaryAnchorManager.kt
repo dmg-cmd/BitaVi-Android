@@ -22,7 +22,7 @@ class StationaryAnchorManager(
 
     private var lastValidGpsTimestamp: Long = 0L
     private var isForcedStopTriggered: Boolean = false
-    private val forceStopTimeoutMs: Long = 3 * 60 * 1000L
+    private val forceStopTimeoutMs: Long = AppConstants.Location.INACTIVITY_THRESHOLD_MILLIS
 
     private var anchorLat: Double = 0.0
     private var anchorLon: Double = 0.0
@@ -64,9 +64,19 @@ class StationaryAnchorManager(
         } ?: currentLocation
     }
 
-    fun shouldForceStop(location: Location): Boolean {
-        val currentTime = System.currentTimeMillis()
-
+    /**
+     * Evalúa si la precisión se ha mantenido degradada por encima de [accuracyThreshold]
+     * durante [forceStopTimeoutMs] (alineado al umbral de 5 minutos).
+     *
+     * Nota: En [com.aistudio.localizador.location.LocationService], el cierre por degradación
+     * sostenida de señal se consolida a través del temporizador único de 5 minutos de
+     * [StopWindowEvaluator], ya que Fase 1 descarta fixes con precisión > 50 m sin reiniciar
+     * `lastRealMovementTimeMs`. Este método se conserva por compatibilidad de pruebas.
+     */
+    fun shouldForceStop(
+        location: Location,
+        currentTime: Long = System.currentTimeMillis()
+    ): Boolean {
         if (location.accuracy <= accuracyThreshold) {
             lastValidGpsTimestamp = currentTime
             isForcedStopTriggered = false
@@ -78,7 +88,7 @@ class StationaryAnchorManager(
         val durationDegraded = currentTime - lastValidGpsTimestamp
         if (durationDegraded >= forceStopTimeoutMs && !isForcedStopTriggered) {
             isForcedStopTriggered = true
-            Log.i("ANCHOR_MANAGER", "Guarda de 3min: Forzando Parada Automatica por degradacion de senhal")
+            Log.i("ANCHOR_MANAGER", "Guarda de 5min: Forzando Parada Automatica por degradacion de senhal")
             return true
         }
 

@@ -74,10 +74,19 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         routeDao.updateRouteEndTime(routeId, endTime)
     }
 
+    data class AutoStopSummary(
+        val latitude: Double,
+        val longitude: Double,
+        val durationMs: Long,
+        val addressHint: String = "",
+        val timestamp: Long = System.currentTimeMillis()
+    )
+
     suspend fun stopActiveRoute(
         routeId: Int,
         distanceMeters: Double,
-        activityMode: String = "WALKING"
+        activityMode: String = "WALKING",
+        autoStopSummary: AutoStopSummary? = null
     ): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         try {
             val route = routeDao.getRouteById(routeId)
@@ -98,7 +107,15 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
                     )
 
                 if (isStationaryInPlace) {
-                    if (points.isNotEmpty()) {
+                    if (autoStopSummary != null) {
+                        recordOrAccumulateStopFavorite(
+                            latitude = autoStopSummary.latitude,
+                            longitude = autoStopSummary.longitude,
+                            durationMs = maxOf(0L, autoStopSummary.durationMs),
+                            timestamp = autoStopSummary.timestamp,
+                            addressHint = autoStopSummary.addressHint
+                        )
+                    } else if (points.isNotEmpty()) {
                         // Centroide ponderado por precisión (1 / max(accuracy, 1.0))
                         val totalWeight = points.sumOf { p -> 1.0 / maxOf(p.accuracy.toDouble(), 1.0) }
                         val centroidLat = points.sumOf { p ->
@@ -149,6 +166,21 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
                         activityMode = dominantMode
                     )
                 )
+
+                if (autoStopSummary != null) {
+                    val stopFav = recordOrAccumulateStopFavorite(
+                        latitude = autoStopSummary.latitude,
+                        longitude = autoStopSummary.longitude,
+                        durationMs = maxOf(0L, autoStopSummary.durationMs),
+                        timestamp = autoStopSummary.timestamp,
+                        addressHint = autoStopSummary.addressHint
+                    )
+                    if (stopFav.id > 0) {
+                        routeDao.addRouteFavoriteCrossRef(
+                            RouteFavoriteCrossRef(routeId = routeId, favoriteId = stopFav.id)
+                        )
+                    }
+                }
                 true
             } else {
                 Log.w("RouteRepository", "Se intento cerrar una ruta inexistente: ID $routeId")
@@ -437,8 +469,14 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         }
 
         if (matchedFav != null) {
-            Log.i("RouteRepository", "Ya existe un punto guardado (#${matchedFav.id}, '${matchedFav.name}') a ${minDistance.toInt()}m; se conserva intacto sin agregar nada.")
-            return matchedFav
+            val updatedComment = buildUpdatedStopComment(matchedFav.comment, durationMs)
+            val updatedFav = matchedFav.copy(
+                comment = updatedComment,
+                timestamp = maxOf(matchedFav.timestamp, timestamp)
+            )
+            routeDao.updateSavedLocation(updatedFav)
+            Log.i("RouteRepository", "Punto de parada existente (#${matchedFav.id}, '${matchedFav.name}') a ${minDistance.toInt()}m actualizado con promedio de parada.")
+            return updatedFav
         } else {
             val formattedDuration = formatStopDuration(durationMs)
             val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
@@ -451,7 +489,7 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
                 latitude = latitude,
                 longitude = longitude,
                 timestamp = timestamp,
-                comment = "⏱️ Tiempo de parada: $formattedDuration",
+                comment = buildUpdatedStopComment("", durationMs),
                 author = "Automático",
                 color = "#FF6D00",
                 iconCategory = "AUTOMATIC"
@@ -540,28 +578,87 @@ class RouteRepository @Inject constructor(private val routeDao: RouteDao) {
         }
 
         fun formatStopDuration(durationMs: Long): String {
-            val totalSeconds = durationMs / 1000
+            val totalSeconds = maxOf(0L, durationMs) / 1000
             val hours = totalSeconds / 3600
             val minutes = (totalSeconds % 3600) / 60
             val seconds = totalSeconds % 60
             return when {
-                hours > 0 -> String.format(Locale.getDefault(), "%d h %02d min", hours, minutes)
-                minutes > 0 -> String.format(Locale.getDefault(), "%d min %02d seg", minutes, seconds)
-                else -> String.format(Locale.getDefault(), "%d seg", maxOf(1L, seconds))
+                hours > 0 -> String.format(Locale.US, "%d h %02d min", hours, minutes)
+                minutes > 0 -> String.format(Locale.US, "%d min %02d seg", minutes, seconds)
+                else -> String.format(Locale.US, "%d seg", maxOf(1L, seconds))
             }
         }
 
+        private val STOP_COUNT_REGEX = Regex("""\((\d+)\s*paradas?\)""", RegexOption.IGNORE_CASE)
+
         fun extractDurationMsFromComment(comment: String): Long {
+            val targetText = comment.lines()
+                .lastOrNull { it.trimStart().startsWith("⏱️") }
+                ?: comment
+
             var totalMs = 0L
-            val hMatch = Regex("""(\d+)\s*h""").find(comment)
-            val mMatch = Regex("""(\d+)\s*min""").find(comment)
-            val sMatch = Regex("""(\d+)\s*seg""").find(comment)
+            val hMatch = Regex("""(\d+)\s*h""").find(targetText)
+            val mMatch = Regex("""(\d+)\s*min""").find(targetText)
+            val sMatch = Regex("""(\d+)\s*seg""").find(targetText)
 
             hMatch?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { totalMs += it * 3600 * 1000L }
             mMatch?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { totalMs += it * 60 * 1000L }
             sMatch?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { totalMs += it * 1000L }
 
             return totalMs
+        }
+
+        fun extractStopCountFromComment(comment: String): Int {
+            val statsLine = comment.lines()
+                .lastOrNull { it.trimStart().startsWith("⏱️") }
+                ?: if (comment.contains("parada", ignoreCase = true)) comment else return 0
+
+            val countMatch = STOP_COUNT_REGEX.find(statsLine)
+            if (countMatch != null) {
+                return countMatch.groupValues[1].toIntOrNull()?.coerceAtLeast(1) ?: 1
+            }
+
+            return if (extractDurationMsFromComment(statsLine) > 0L) 1 else 0
+        }
+
+        fun buildUpdatedStopComment(existingComment: String, newDurationMs: Long): String {
+            val safeDuration = maxOf(0L, newDurationMs)
+            val lines = existingComment.lines()
+                .map { it.trimEnd() }
+                .filter { it.isNotBlank() }
+                .toMutableList()
+            val statsIndex = lines.indexOfLast { it.trimStart().startsWith("⏱️") }
+
+            val prevCount: Int
+            val prevAvgMs: Long
+            if (statsIndex >= 0) {
+                val statsLine = lines[statsIndex]
+                prevCount = extractStopCountFromComment(statsLine)
+                prevAvgMs = extractDurationMsFromComment(statsLine)
+            } else {
+                prevCount = 0
+                prevAvgMs = 0L
+            }
+
+            val newCount = prevCount + 1
+            val newAvgMs = if (prevCount <= 0) {
+                safeDuration
+            } else {
+                ((prevAvgMs * prevCount) + safeDuration) / newCount
+            }
+
+            val newStatsLine = if (newCount == 1) {
+                "⏱️ Tiempo de parada: ${formatStopDuration(newAvgMs)}"
+            } else {
+                "⏱️ Promedio de parada: ${formatStopDuration(newAvgMs)} ($newCount paradas)"
+            }
+
+            if (statsIndex >= 0) {
+                lines[statsIndex] = newStatsLine
+            } else {
+                lines.add(newStatsLine)
+            }
+            return lines.joinToString("\n")
         }
     }
 }

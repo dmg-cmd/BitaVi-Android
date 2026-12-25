@@ -10,7 +10,17 @@ class GpsFilterPipeline(
     val stationaryMode: StationaryModeManager = StationaryModeManager()
 ) {
 
-    fun processLocation(rawPoint: BufferPoint): BufferPoint? {
+    data class PipelineEvaluation(
+        val passedKinematicFilter: Boolean,
+        val shouldPersist: Boolean,
+        val resolvedPoint: BufferPoint?,
+        val isStationary: Boolean,
+        val isAutoStopPending: Boolean,
+        val computedSpeedMps: Double,
+        val kineticProfile: KineticProfile
+    )
+
+    fun evaluateLocation(rawPoint: BufferPoint): PipelineEvaluation {
         val isPointValid = cinematicFilter.evaluateAndProcess(
             lat = rawPoint.latitude,
             lon = rawPoint.longitude,
@@ -20,9 +30,21 @@ class GpsFilterPipeline(
             altitudeMeters = rawPoint.altitude
         )
 
-        if (!isPointValid) return null
+        val profile = cinematicFilter.getCurrentProfile()
+        if (!isPointValid) {
+            return PipelineEvaluation(
+                passedKinematicFilter = false,
+                shouldPersist = false,
+                resolvedPoint = null,
+                isStationary = false,
+                isAutoStopPending = cinematicFilter.isAutoStopActive(),
+                computedSpeedMps = cinematicFilter.lastComputedSpeedMps,
+                kineticProfile = profile
+            )
+        }
 
-        val isFlight = cinematicFilter.getCurrentProfile() == KineticProfile.FLIGHT
+        val isFlight = profile == KineticProfile.FLIGHT
+        var shouldPersist = true
         if (!isFlight) {
             // Usar velocidad reportada antes de entrar en reposo para no bloquear
             // la detección por jitter; si el chip reporta 0 pero hay desplazamiento
@@ -33,22 +55,23 @@ class GpsFilterPipeline(
                 cinematicFilter.lastComputedSpeedMps >= 1.2 -> cinematicFilter.lastComputedSpeedMps
                 else -> 0.0
             }
-            val shouldPersist = stationaryMode.processSample(
+            shouldPersist = stationaryMode.processSample(
                 lat = rawPoint.latitude,
                 lon = rawPoint.longitude,
                 accuracy = rawPoint.accuracy,
                 speedMps = effectiveSpeedMps,
                 timestampMs = rawPoint.timestamp
             )
-            if (!shouldPersist) return null
         }
 
-        stationaryAnchor.processStationaryState(
-            lat = rawPoint.latitude,
-            lon = rawPoint.longitude,
-            speed = rawPoint.speed,
-            timestamp = rawPoint.timestamp
-        )
+        if (shouldPersist) {
+            stationaryAnchor.processStationaryState(
+                lat = rawPoint.latitude,
+                lon = rawPoint.longitude,
+                speed = rawPoint.speed,
+                timestamp = rawPoint.timestamp
+            )
+        }
 
         // Prioridad de coordenadas: stationaryCenter > stationaryAnchor > rawPoint
         val isCurrentlyStationary = !isFlight && stationaryMode.isStationary.value
@@ -62,11 +85,30 @@ class GpsFilterPipeline(
             )
         }
 
-        return rawPoint.copy(
+        val resolvedPoint = rawPoint.copy(
             latitude = resolvedCoordinate.first,
             longitude = resolvedCoordinate.second,
             speed = if (isCurrentlyStationary) 0f else rawPoint.speed
         )
+
+        return PipelineEvaluation(
+            passedKinematicFilter = true,
+            shouldPersist = shouldPersist,
+            resolvedPoint = resolvedPoint,
+            isStationary = isCurrentlyStationary,
+            isAutoStopPending = cinematicFilter.isAutoStopActive(),
+            computedSpeedMps = cinematicFilter.lastComputedSpeedMps,
+            kineticProfile = profile
+        )
+    }
+
+    fun processLocation(rawPoint: BufferPoint): BufferPoint? {
+        val evaluation = evaluateLocation(rawPoint)
+        return if (evaluation.passedKinematicFilter && evaluation.shouldPersist) {
+            evaluation.resolvedPoint
+        } else {
+            null
+        }
     }
 
     fun shouldTriggerAutoStop(): Boolean = cinematicFilter.isAutoStopActive()

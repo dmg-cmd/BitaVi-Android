@@ -2,19 +2,21 @@ package com.aistudio.localizador.location.manager
 
 import android.location.Location
 import android.util.Log
+import com.aistudio.localizador.data.model.SavedLocation
 import com.aistudio.localizador.data.repository.RouteRepository
 import com.aistudio.localizador.ui.GeocoderUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Locale
 import javax.inject.Inject
+
 class ShortStopMarkManager @Inject constructor(
     private val repository: RouteRepository,
     private val geocoderUseCase: GeocoderUseCase,
     private val onStopPersisted: () -> Unit = {}
 ) {
 
+    private val stateLock = Any()
     private var timeStartedStopping: Long = 0L
     private var isShortStopDetected: Boolean = false
     private var shortStopLat: Double = 0.0
@@ -31,25 +33,86 @@ class ShortStopMarkManager @Inject constructor(
         stopToleranceMs: Long = 180000L,
         stopSpeedThresholdKmh: Float = 1.0f
     ) {
-        if (speedKmh <= stopSpeedThresholdKmh) {
-            if (!isShortStopDetected) {
-                if (timeStartedStopping == 0L) {
-                    timeStartedStopping = timestamp
-                } else if (timestamp - timeStartedStopping >= shortStopDelayMs) {
-                    isShortStopDetected = true
-                    shortStopLat = location.latitude
-                    shortStopLon = location.longitude
-                    shortStopAddress = ""
+        var coordsToGeocode: Pair<Double, Double>? = null
+        var stopToPersist: PendingStop? = null
 
-                    triggerAsyncGeocoding(shortStopLat, shortStopLon)
+        synchronized(stateLock) {
+            if (speedKmh <= stopSpeedThresholdKmh) {
+                if (!isShortStopDetected) {
+                    if (timeStartedStopping == 0L) {
+                        timeStartedStopping = timestamp
+                    } else if (timestamp - timeStartedStopping >= shortStopDelayMs) {
+                        isShortStopDetected = true
+                        shortStopLat = location.latitude
+                        shortStopLon = location.longitude
+                        shortStopAddress = ""
+                        coordsToGeocode = shortStopLat to shortStopLon
+                    }
                 }
+            } else {
+                if (isShortStopDetected && timeStartedStopping > 0L) {
+                    stopToPersist = PendingStop(
+                        lat = shortStopLat,
+                        lon = shortStopLon,
+                        durationMs = maxOf(0L, timestamp - timeStartedStopping),
+                        addressHint = shortStopAddress
+                    )
+                }
+                resetEvaluationLocked()
             }
-        } else {
-            if (isShortStopDetected && timeStartedStopping > 0L) {
-                val durationMs = maxOf(0L, timestamp - timeStartedStopping)
-                persistShortStopAsFavorite(durationMs)
+        }
+
+        coordsToGeocode?.let { (lat, lon) -> triggerAsyncGeocoding(lat, lon) }
+        stopToPersist?.let { pending -> persistShortStopAsFavorite(pending) }
+    }
+
+    /**
+     * Devuelve la dirección pre-resuelta si hay una parada corta detectada y pendiente.
+     */
+    fun getPendingAddressHint(): String = synchronized(stateLock) {
+        if (isShortStopDetected) shortStopAddress else ""
+    }
+
+    /**
+     * Persiste la parada pendiente al cerrar una ruta sin reanudar movimiento.
+     * Reinicia el estado antes de suspender para garantizar idempotencia.
+     */
+    suspend fun flushPendingStop(
+        timestamp: Long,
+        centroidOverride: Pair<Double, Double>? = null,
+        routeId: Int? = null
+    ): SavedLocation? {
+        val pending = synchronized(stateLock) {
+            if (!isShortStopDetected || timeStartedStopping <= 0L) {
+                resetEvaluationLocked()
+                return null
             }
-            resetEvaluation()
+            val captured = PendingStop(
+                lat = centroidOverride?.first ?: shortStopLat,
+                lon = centroidOverride?.second ?: shortStopLon,
+                durationMs = maxOf(0L, timestamp - timeStartedStopping),
+                addressHint = shortStopAddress
+            )
+            resetEvaluationLocked()
+            captured
+        }
+
+        return try {
+            val saved = repository.recordOrAccumulateStopFavorite(
+                latitude = pending.lat,
+                longitude = pending.lon,
+                durationMs = pending.durationMs,
+                timestamp = timestamp,
+                addressHint = pending.addressHint
+            )
+            if (routeId != null && saved.id > 0) {
+                repository.addFavoriteToRoute(routeId, saved.id)
+            }
+            onStopPersisted()
+            saved
+        } catch (e: Exception) {
+            Log.e("BitaVi_ShortStop", "Fallo al vaciar parada pendiente en favoritos: $e")
+            null
         }
     }
 
@@ -57,27 +120,32 @@ class ShortStopMarkManager @Inject constructor(
         managerScope.launch {
             try {
                 val details = geocoderUseCase.fetchLocationDetails(lat, lon)
-                shortStopAddress = details?.first ?: ""
-                Log.d("BitaVi_ShortStop", """Fase I: Direccion pre-resuelta: $shortStopAddress""")
+                val resolved = details?.first ?: ""
+                synchronized(stateLock) {
+                    if (isShortStopDetected && shortStopLat == lat && shortStopLon == lon) {
+                        shortStopAddress = resolved
+                    }
+                }
+                Log.d("BitaVi_ShortStop", """Fase I: Direccion pre-resuelta: $resolved""")
             } catch (e: Exception) {
                 Log.e("BitaVi_ShortStop", "Error al geocodificar la parada", e)
-                shortStopAddress = ""
+                synchronized(stateLock) {
+                    if (isShortStopDetected && shortStopLat == lat && shortStopLon == lon) {
+                        shortStopAddress = ""
+                    }
+                }
             }
         }
     }
 
-    private fun persistShortStopAsFavorite(durationMs: Long) {
-        val lat = shortStopLat
-        val lon = shortStopLon
-        val addressHint = shortStopAddress
-
+    private fun persistShortStopAsFavorite(pending: PendingStop) {
         managerScope.launch {
             try {
                 repository.recordOrAccumulateStopFavorite(
-                    latitude = lat,
-                    longitude = lon,
-                    durationMs = durationMs,
-                    addressHint = addressHint
+                    latitude = pending.lat,
+                    longitude = pending.lon,
+                    durationMs = pending.durationMs,
+                    addressHint = pending.addressHint
                 )
                 onStopPersisted()
             } catch (e: Exception) {
@@ -87,6 +155,12 @@ class ShortStopMarkManager @Inject constructor(
     }
 
     fun resetEvaluation() {
+        synchronized(stateLock) {
+            resetEvaluationLocked()
+        }
+    }
+
+    private fun resetEvaluationLocked() {
         timeStartedStopping = 0L
         isShortStopDetected = false
         shortStopLat = 0.0
@@ -97,4 +171,11 @@ class ShortStopMarkManager @Inject constructor(
     fun clearAll() {
         resetEvaluation()
     }
+
+    private data class PendingStop(
+        val lat: Double,
+        val lon: Double,
+        val durationMs: Long,
+        val addressHint: String
+    )
 }

@@ -25,6 +25,9 @@ object AppConstants {
         const val STOP_SPEED_THRESHOLD_KMH = 2.5f
         const val AUTO_STOP_SPEED_MPS = 0.3f
         val INACTIVITY_THRESHOLD_MILLIS = TimeUnit.MINUTES.toMillis(5)
+        val AUTO_STOP_PENDING_THRESHOLD_MILLIS = TimeUnit.MINUTES.toMillis(3)
+        const val STOP_QUIET_RADIUS_METERS = 25.0
+        const val STOP_WINDOW_MAX_SAMPLES = 600
         const val GEOFENCE_DEPARTURE_RADIUS_METERS = 50f
         const val GEOFENCE_DEPARTURE_ID = "bitavi_departure_geofence"
         const val TOLERANT_GPS_ACCURACY_METERS = 45f
@@ -88,6 +91,12 @@ object AppConstants {
         const val GEMINI_API_KEY_KEY = "gemini_api_key_v2"
         const val GROQ_API_KEY_IV_KEY = "groq_api_key_iv"
         const val DB_PASSPHRASE_KEY = "room_sqlcipher_key"
+
+        // Configuración multi-proveedor de IA (compatible con OpenAI)
+        const val AI_ACTIVE_PROVIDER_KEY = "ai_active_provider"
+        const val AI_API_KEY_PREFIX = "ai_api_key_"
+        const val AI_MODEL_PREFIX = "ai_model_"
+        const val AI_CUSTOM_BASE_URL_KEY = "ai_custom_base_url"
     }
 
     object Geofencing {

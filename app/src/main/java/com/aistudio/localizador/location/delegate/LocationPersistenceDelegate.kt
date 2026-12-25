@@ -64,8 +64,13 @@ class LocationPersistenceDelegate @Inject constructor() {
 
     suspend fun startNewRoute(name: String): Int = repo()?.startNewRoute(name) ?: -1
 
-    suspend fun stopActiveRoute(routeId: Int, distanceMeters: Double, activityMode: String): Boolean {
-        return repo()?.stopActiveRoute(routeId, distanceMeters, activityMode) ?: false
+    suspend fun stopActiveRoute(
+        routeId: Int,
+        distanceMeters: Double,
+        activityMode: String,
+        autoStopSummary: RouteRepository.AutoStopSummary? = null
+    ): Boolean {
+        return repo()?.stopActiveRoute(routeId, distanceMeters, activityMode, autoStopSummary) ?: false
     }
 
     suspend fun allSavedLocationsOnce(): List<SavedLocation> =
